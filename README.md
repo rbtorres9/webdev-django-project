@@ -23,11 +23,11 @@ Fall 2026
 
 #### Changelog
    - Initialised django project: 'config' folder containing global project configurations (mostly on settings.py and urls.py)
-   - Initialised foods app: containing models Recipes and Ingredients for now
+   - Initialised 'foods' app: containing models Recipes and Ingredients for now
    - Recipe Model contains a many-to-many relation field for Ingredients
    - Ingredients Model contains only name for now
-   - Implemented basic HTML/CSS/JS: organised some files from the base files/layout to a separate ones for each pages and/or functions
-   - Base HTML view contains tabs for Recipe and Ingredients, each listing corresponding categories Confirmed pulling data from database thru /admin dashboard
+   - Implemented basic HTML/CSS/JS: organised some files from the base files/layout into separate ones for each page and/or function
+   - Base HTML view contains tabs for Recipe and Ingredients, each listing corresponding categories. Confirmed pulling data from database thru /admin dashboard
    - Implemented some navigation rules: redirect page to /foods/recipes/
    - Implemented form functions with JS and some backend checks: ingredients can be added thru Recipe Add Form, but does not apply the changes to database until Save is pressed.
    - Layouted Ingredient List Search form to properly manage the display at "/foods/ingredients/q=<item>" in the URL. Empty query does nothing, and both no results and matched results have the 'back to all ingredients' link
