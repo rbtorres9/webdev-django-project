@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Recipes{% endblock %}
+{% block content %}
+  <h1>Recipes</h1>
+  <p><a href="{% url 'foods:recipe_create' %}">+ Add recipe</a></p>
+
+  <table>
+    {% for recipe in recipes %}
+      <tr>
+        <td><a href="{% url 'foods:recipe_detail' recipe.pk %}">{{ recipe.name }}</a></td>
+        <td>
+          <form method="post"
+                action="{% url 'foods:recipe_delete' recipe.pk %}"
+                onsubmit="return confirm('Delete {{ recipe.name|escapejs }}?');">
+            {% csrf_token %}
+            <button type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td>No recipes yet.</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

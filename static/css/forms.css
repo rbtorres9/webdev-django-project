@@ -1,0 +1,50 @@
+/* Form components */
+
+input, button { padding: 0.4rem 0.6rem; }
+
+fieldset { margin: 1rem 0; }
+td form { margin: 0; }
+
+.errorlist { color: #b00; padding-left: 1rem; margin: 0.25rem 0; }
+
+/* Stacked field: label on top, field below (Description, Instructions) */
+.form-field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+.form-field input[type="text"],
+.form-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.form-field textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+/* Inline field: label and field on one line (Name) */
+.form-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.form-row label { font-weight: 600; }
+.form-row input[type="text"] {
+  flex: 1;
+  max-width: 30rem;
+  box-sizing: border-box;
+}
+
+/* Compact forms in a row (ingredient Add / Search) */
+.inline-form {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+/* New-ingredient control on the recipe form */
+.new-ingredient { margin-top: 0.75rem; }
+#pending-list { list-style: none; padding: 0; }
+#pending-list li { padding: 0.25rem 0; }
+.hint { color: #666; font-size: 0.9rem; margin-left: 0.5rem; }

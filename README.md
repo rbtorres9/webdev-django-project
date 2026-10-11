@@ -17,3 +17,26 @@ Fall 2026
   - Stores approved/working meal ingredient alternatives for easy fetching
   - Log food/meal history
   - Food recipe APIs potentially could be utilized
+
+
+#### Project Check In 01
+
+##### Changelog
+   - Initialised django project: 'config' folder containing global project configurations (mostly on settings.py and urls.py)
+   - Initialised foods app: containing models Recipes and Ingredients for now
+   - Recipe Model contains a many-to-many relation field for Ingredients
+   - Ingredients Model contains only name for now
+   - Implemented basic HTML/CSS/JS: organised some files from the base files/layout to a separate ones for each pages and/or functions
+   - Base HTML view contains tabs for Recipe and Ingredients, each listing corresponding categories Confirmed pulling data from database thru /admin dashboard
+   - Implemented some navigation rules: redirect page to /foods/recipes/
+   - Implemented form functions with JS and some backend checks: ingredients can be added thru Recipe Add Form, but does not apply the changes to database until Save is pressed.
+   - Layouted Ingredient List Search form to properly manage the display at "/foods/ingredients/q=<item>" in the URL. Empty query does nothing, and both no results and matched results have the 'back to all ingredients' link
+
+##### To Be Added/Fixed
+  - Modify button for Recipe
+  - Amounts/Quantity field for each Ingredients (e.g. Ingredient: Salt - 5 grams)
+  - Toggle for measurement conversion (grams <-> tsp, oz <-> cups, etc)
+
+##### Notes
+  - .env file ignored from commit (no .env file at the moment anyway)
+  - db.sqlite3 ignored. New data needed for testing

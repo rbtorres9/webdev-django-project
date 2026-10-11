@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Add recipe{% endblock %}
+{% block scripts %}
+  <script src="{% static 'js/recipe_form.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+  <h1>Add recipe</h1>
+
+  <form method="post" id="recipe-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+
+    <div class="form-row">
+      <label for="{{ form.name.id_for_label }}">Name:</label>
+      {{ form.name }}
+    </div>
+    {{ form.name.errors }}
+    
+    <p class="form-field">
+      {{ form.description.errors }}
+      <label for="{{ form.description.id_for_label }}">Description:</label>
+      {{ form.description }}
+    </p>
+    <p class="form-field">
+      {{ form.instructions.errors }}
+      <label for="{{ form.instructions.id_for_label }}">Instructions:</label>
+      {{ form.instructions }}
+    </p>
+
+    <fieldset>
+      <legend>Ingredients</legend>
+      {{ form.ingredients.errors }}
+
+      <div id="existing-ingredients">{{ form.ingredients }}</div>
+
+      <div class="new-ingredient">
+        <input type="text" id="new-ingredient-input" maxlength="100"
+               placeholder="New ingredient" autocomplete="off">
+        <button type="button" id="new-ingredient-add">Add</button>
+        <span id="new-ingredient-msg" class="hint"></span>
+      </div>
+
+      <ul id="pending-list">
+        {% for name in form.pending_names %}
+          <li data-name="{{ name }}">
+            <span>{{ name }} (new)</span>
+            <input type="hidden" name="new_ingredients" value="{{ name }}">
+            <button type="button" class="undo">Undo</button>
+          </li>
+        {% endfor %}
+      </ul>
+    </fieldset>
+
+    <button type="submit">Save</button>
+    <a href="{% url 'foods:recipe_list' %}">Cancel</a>
+  </form>
+
+{% endblock %}
+

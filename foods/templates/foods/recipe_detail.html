@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}{{ recipe.name }}{% endblock %}
+{% block content %}
+  <h1>{{ recipe.name }}</h1>
+  <p>{{ recipe.description }}</p>
+
+  <h2>Ingredients</h2>
+  <ul>
+    {% for ingredient in recipe.ingredients.all %}
+      <li>{{ ingredient.name }}</li>
+    {% empty %}
+      <li>None listed.</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Instructions</h2>
+  <pre>{{ recipe.instructions }}</pre>
+  <a href="{% url 'foods:recipe_list' %}">&larr; All recipes</a>
+{% endblock %}

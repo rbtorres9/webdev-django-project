@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Ingredient List{% endblock %}
+{% block content %}
+  <div class="page-header">
+    <h1>Ingredient List</h1>
+
+    <form method="post" class="inline-form">
+      {% csrf_token %}
+      {{ form.name }}
+      <button type="submit">Add</button>
+    </form>
+
+    <form method="get" class="inline-form">
+      <input name="q" value="{{ q }}" placeholder="Search ingredients">
+      <button type="submit">Search</button>
+    </form>
+  </div>
+
+  {% if q %}
+    <p class="search-status">
+      <a href="{% url 'foods:ingredient_list' %}" class="back-link">&larr; Back to all ingredients</a>
+      <span>Results for "{{ q }}"</span>
+    </p>
+  {% endif %}
+
+  <table>
+    {% for ingredient in ingredients %}
+      <tr>
+        <td>{{ ingredient.name }}</td>
+        <td>
+          <form method="post"
+                action="{% url 'foods:ingredient_delete' ingredient.pk %}"
+                onsubmit="return confirm('Delete {{ ingredient.name|escapejs }}?');">
+            {% csrf_token %}
+            <button type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td>No ingredients found.</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}
