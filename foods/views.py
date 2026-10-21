@@ -1,8 +1,9 @@
 from django.contrib import messages
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_POST
+from django.db.models import ProtectedError
 
-from .forms import IngredientForm, RecipeForm
+from .forms import IngredientForm, RecipeForm, IngredientLineFormSet
 from .models import Ingredient, Recipe
 
 
@@ -45,15 +46,17 @@ def recipe_detail(request, pk):
 
 
 def recipe_create(request):
-    if request.method == 'POST':
-        form = RecipeForm(request.POST)
-        if form.is_valid():
-            recipe = form.save()
-            messages.success(request, f'Added recipe "{recipe.name}".')
-            return redirect('foods:recipe_detail', pk=recipe.pk)
-    else:
-        form = RecipeForm()
-    return render(request, 'foods/recipe_form.html', {'form': form})
+    form = RecipeForm(request.POST or None)
+    lines = IngredientLineFormSet(request.POST or None, prefix="lines")
+    if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
+        recipe = form.save_with_lines(lines)
+        messages.success(request, f'Added recipe "{recipe.name}".')
+        return redirect("foods:recipe_list")
+    return render(request, "foods/recipe_form.html", {
+        "form": form,
+        "lines": lines,
+        "all_ingredients": Ingredient.objects.order_by("name"),
+    })
 
 
 @require_POST
@@ -63,3 +66,15 @@ def recipe_delete(request, pk):
     recipe.delete()
     messages.success(request, f'Deleted recipe "{name}".')
     return redirect('foods:recipe_list')
+
+@require_POST
+def ingredient_delete(request, pk):
+    ingredient = get_object_or_404(Ingredient, pk=pk)
+    name = ingredient.name
+    try:
+        ingredient.delete()
+    except ProtectedError:
+        messages.error(request, f'"{name}" is used in a recipe and can\'t be deleted.')
+        return redirect('foods:ingredient_list')
+    messages.success(request, f'Deleted ingredient "{name}".')
+    return redirect('foods:ingredient_list')

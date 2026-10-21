@@ -4,10 +4,12 @@
   <h1>{{ recipe.name }}</h1>
   <p>{{ recipe.description }}</p>
 
+  <p>Serves {{ recipe.servings }}</p>
+
   <h2>Ingredients</h2>
   <ul>
-    {% for ingredient in recipe.ingredients.all %}
-      <li>{{ ingredient.name }}</li>
+    {% for line in recipe.recipeingredient_set.all %}
+      <li>{{ line.display_quantity }} {{ line.unit }} {{ line.ingredient.name }}</li>
     {% empty %}
       <li>None listed.</li>
     {% endfor %}

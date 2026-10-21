@@ -22,34 +22,56 @@
       <label for="{{ form.description.id_for_label }}">Description:</label>
       {{ form.description }}
     </p>
+
     <p class="form-field">
       {{ form.instructions.errors }}
       <label for="{{ form.instructions.id_for_label }}">Instructions:</label>
       {{ form.instructions }}
     </p>
+    
+    <p class="form-field">
+      {{ form.servings.errors }}
+      <label for="{{ form.servings.id_for_label }}">Servings:</label>
+      {{ form.servings }}
+    </p>
 
     <fieldset>
       <legend>Ingredients</legend>
-      {{ form.ingredients.errors }}
+      {{ lines.management_form }}
+      {{ lines.non_form_errors }}
 
-      <div id="existing-ingredients">{{ form.ingredients }}</div>
+      <table id="ingredient-lines">
+        <thead>
+          <tr><th>Ingredient</th><th>Quantity</th><th>Unit</th><th>Remove</th></tr>
+        </thead>
+        <tbody>
+          {% for line in lines %}
+            <tr class="line-row">
+              <td>{{ line.name.errors }}{{ line.name }} <span class="hint new-flag"></span></td>              <td>{{ line.quantity.errors }}{{ line.quantity }}</td>
+              <td>{{ line.unit.errors }}{{ line.unit }}</td>
+              <td>{{ line.DELETE }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
 
-      <div class="new-ingredient">
-        <input type="text" id="new-ingredient-input" maxlength="100"
-               placeholder="New ingredient" autocomplete="off">
-        <button type="button" id="new-ingredient-add">Add</button>
-        <span id="new-ingredient-msg" class="hint"></span>
-      </div>
+      <button type="button" id="add-line">+ Add ingredient</button>
+      <span id="line-msg" class="hint"></span>
 
-      <ul id="pending-list">
-        {% for name in form.pending_names %}
-          <li data-name="{{ name }}">
-            <span>{{ name }} (new)</span>
-            <input type="hidden" name="new_ingredients" value="{{ name }}">
-            <button type="button" class="undo">Undo</button>
-          </li>
+      <template id="line-template">
+        <tr class="line-row">
+          <td>{{ lines.empty_form.name }} <span class="hint new-flag"></span></td>
+          <td>{{ lines.empty_form.quantity }}</td>
+          <td>{{ lines.empty_form.unit }}</td>
+          <td><button type="button" class="undo">Undo</button></td>
+        </tr>
+      </template>
+
+      <datalist id="ingredient-names">
+        {% for ing in all_ingredients %}
+          <option value="{{ ing.name }}">
         {% endfor %}
-      </ul>
+      </datalist>
     </fieldset>
 
     <button type="submit">Save</button>

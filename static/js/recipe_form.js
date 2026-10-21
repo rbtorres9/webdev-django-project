@@ -1,83 +1,65 @@
 (function () {
-  const input = document.getElementById('new-ingredient-input');
-  const addBtn = document.getElementById('new-ingredient-add');
-  const list = document.getElementById('pending-list');
-  const msg = document.getElementById('new-ingredient-msg');
-  const existing = document.getElementById('existing-ingredients');
+  const table = document.getElementById('ingredient-lines');
+  const addBtn = document.getElementById('add-line');
+  const tpl = document.getElementById('line-template');
+  const total = document.getElementById('id_lines-TOTAL_FORMS');
+  const datalist = document.getElementById('ingredient-names');
+  const msg = document.getElementById('line-msg');
 
   // Do nothing if this isn't the recipe form page.
-  if (!input || !addBtn || !list || !msg || !existing) return;
+  if (!table || !addBtn || !tpl || !total || !datalist || !msg) return;
 
+  const tbody = table.tBodies[0];
   const norm = s => s.trim().replace(/\s+/g, ' ');
+  const known = new Set([...datalist.options].map(o => o.value.toLowerCase()));
 
-  function pendingKeys() {
-    return [...list.querySelectorAll('li')].map(li => li.dataset.name.toLowerCase());
+  function nameInputs() {
+    return [...tbody.querySelectorAll('input[name$="-name"]')];
   }
 
-  function findExistingCheckbox(key) {
-    for (const label of existing.querySelectorAll('label')) {
-      if (label.textContent.trim().toLowerCase() === key) {
-        return label.querySelector('input[type=checkbox]');
-      }
+  // Mark new names and warn about duplicates (the server still enforces it).
+  function refresh() {
+    const seen = new Set();
+    let dup = '';
+    for (const input of nameInputs()) {
+      const name = norm(input.value);
+      const key = name.toLowerCase();
+      const flag = input.closest('tr').querySelector('.new-flag');
+      if (flag) flag.textContent = key && !known.has(key) ? '(new)' : '';
+      if (!key) continue;
+      if (seen.has(key)) dup = name;
+      seen.add(key);
     }
-    return null;
+    msg.textContent = dup ? `"${dup}" is listed more than once.` : '';
   }
 
-  function addPending(name) {
-    const li = document.createElement('li');
-    li.dataset.name = name;
-
-    const text = document.createElement('span');
-    text.textContent = name + ' (new)';
-
-    const hidden = document.createElement('input');
-    hidden.type = 'hidden';
-    hidden.name = 'new_ingredients';
-    hidden.value = name;
-
-    const undo = document.createElement('button');
-    undo.type = 'button';
-    undo.className = 'undo';
-    undo.textContent = 'Undo';
-
-    li.append(text, hidden, undo);
-    list.appendChild(li);
+  function addRow() {
+    const index = Number(total.value);
+    const html = tpl.innerHTML.replace(/__prefix__/g, index);
+    tbody.insertAdjacentHTML('beforeend', html);
+    total.value = index + 1;
+    tbody.lastElementChild.querySelector('input[name$="-name"]').focus();
   }
 
-  function handleAdd() {
-    const name = norm(input.value);
-    msg.textContent = '';
-    if (!name) return;
-    const key = name.toLowerCase();
+  addBtn.addEventListener('click', addRow);
 
-    const box = findExistingCheckbox(key);
-    if (box) {
-      box.checked = true;
-      msg.textContent = 'Already exists, so it was ticked for you.';
-    } else if (pendingKeys().includes(key)) {
-      msg.textContent = 'Already added.';
-    } else {
-      addPending(name);
-    }
-    input.value = '';
-    input.focus();
-  }
-
-  addBtn.addEventListener('click', handleAdd);
-
-  // Enter should add the ingredient, not submit the whole recipe form.
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
+  // Enter in an ingredient name adds a new row instead of submitting the recipe.
+  tbody.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.matches('input[name$="-name"]')) {
       e.preventDefault();
-      handleAdd();
+      addRow();
     }
   });
 
-  // Undo = remove that pending item (its hidden input goes with it).
-  list.addEventListener('click', e => {
+  tbody.addEventListener('input', refresh);
+
+  // Undo = remove a row that was added in this session.
+  tbody.addEventListener('click', e => {
     if (e.target.classList.contains('undo')) {
-      e.target.closest('li').remove();
-      msg.textContent = '';
+      e.target.closest('tr').remove();
+      refresh();
     }
   });
+
+  refresh();
 })();

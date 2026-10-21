@@ -1,62 +1,69 @@
+from decimal import Decimal
 from django import forms
 from django.db import transaction
 
-from .models import Ingredient, Recipe
+from .models import Ingredient, Recipe, RecipeIngredient
 
 MAX_NAME = Ingredient._meta.get_field('name').max_length
 
 
-def normalize_names(raw_names):
-    """Trim, collapse spaces, drop blanks and case-insensitive duplicates."""
-    names, seen = [], set()
-    for raw in raw_names:
-        name = " ".join(raw.split())
-        key = name.lower()
-        if name and key not in seen:
+class IngredientLineForm(forms.Form):
+    name = forms.CharField(
+        max_length=MAX_NAME,
+        widget=forms.TextInput(attrs={"list": "ingredient-names", "autocomplete": "off"}),
+    )
+    quantity = forms.DecimalField(max_digits=8, decimal_places=3, min_value=Decimal("0.001"))
+    unit = forms.ChoiceField(choices=[("", "---")] + RecipeIngredient.UNIT_CHOICES)
+
+    def clean_name(self):
+        return " ".join(self.cleaned_data["name"].split())
+
+
+class BaseIngredientLineFormSet(forms.BaseFormSet):
+    def clean(self):
+        if any(self.errors):
+            return
+        seen = set()
+        for form in self.forms:
+            data = form.cleaned_data
+            if not data or data.get("DELETE"):
+                continue
+            key = data["name"].lower()
+            if key in seen:
+                raise forms.ValidationError(f'"{data["name"]}" is listed more than once.')
             seen.add(key)
-            names.append(name)
-    return names
 
 
-class IngredientForm(forms.ModelForm):
-    class Meta:
-        model = Ingredient
-        fields = ['name']
-
+IngredientLineFormSet = forms.formset_factory(
+    IngredientLineForm,
+    formset=BaseIngredientLineFormSet,
+    extra=5,
+    can_delete=True,
+)
 
 class RecipeForm(forms.ModelForm):
     class Meta:
         model = Recipe
-        fields = ['name', 'description', 'instructions', 'ingredients']
-        widgets = {'ingredients': forms.CheckboxSelectMultiple}
+        fields = ['name', 'description', 'instructions', 'servings']
 
-    def pending_names(self):
-        """New ingredient names submitted with the form (not yet in the DB)."""
-        if not self.is_bound:
-            return []
-        return normalize_names(self.data.getlist('new_ingredients'))
-
-    def clean(self):
-        cleaned = super().clean()
-        for name in self.pending_names():
-            if len(name) > MAX_NAME:
-                self.add_error(
-                    None,
-                    f'Ingredient "{name[:30]}…" is longer than {MAX_NAME} characters.',
-                )
-        return cleaned
-
-    def save(self, commit=True):
-        # Recipe and new ingredients are created together, or not at all.
+    def save_with_lines(self, lines):
         with transaction.atomic():
-            recipe = super().save(commit=commit)
-            for name in self.pending_names():
-                ingredient = Ingredient.objects.filter(name__iexact=name).first()
-                if ingredient is None:
-                    ingredient = Ingredient.objects.create(name=name)
-                recipe.ingredients.add(ingredient)
+            recipe = self.save()
+            recipe.recipeingredient_set.all().delete()
+            for data in lines.cleaned_data:
+                if not data or data.get("DELETE"):
+                    continue
+                ingredient = (
+                    Ingredient.objects.filter(name__iexact=data["name"]).first()
+                    or Ingredient.objects.create(name=data["name"])
+                )
+                RecipeIngredient.objects.create(
+                    recipe=recipe,
+                    ingredient=ingredient,
+                    quantity=data["quantity"],
+                    unit=data["unit"],
+                )
         return recipe
-
 
 class IngredientForm(forms.ModelForm):
     class Meta:

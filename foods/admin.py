@@ -1,14 +1,15 @@
 from django.contrib import admin
-from .models import Ingredient, Recipe
+from .models import Ingredient, Recipe, RecipeIngredient
 
-
-@admin.register(Ingredient)
-class IngredientAdmin(admin.ModelAdmin):
-    search_fields = ('name',)
-
+class RecipeIngredientInline(admin.TabularInline):
+    model = RecipeIngredient
+    extra = 1
+    autocomplete_fields = ["ingredient"]
 
 @admin.register(Recipe)
 class RecipeAdmin(admin.ModelAdmin):
-    list_display = ('name',)
-    search_fields = ('name',)
-    filter_horizontal = ('ingredients',)
+    inlines = [RecipeIngredientInline]
+
+@admin.register(Ingredient)
+class IngredientAdmin(admin.ModelAdmin):
+    search_fields = ["name"]
