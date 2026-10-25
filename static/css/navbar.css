@@ -1,0 +1,39 @@
+/* Navigation */
+
+nav {
+  background: var(--accent);
+  padding: 0.75rem 1.5rem;
+  display: flex;          /* new: lay the links out in a row */
+  align-items: center;    /* new: line up text and button vertically */
+}
+nav a {
+  color: rgba(255, 255, 255, 0.8);
+  margin-right: 1rem;
+  text-decoration: none;
+}
+
+nav a[aria-current] {
+  color: white;
+  font-weight: 600;
+  border-bottom: 2px solid white;
+}
+
+.nav-auth {
+  margin-left: auto;      /* takes up all the free space on its left, so it sits at the far right */
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.nav-auth form { margin: 0; }      /* forms have default margins that would knock it out of line */
+.nav-auth a { margin-right: 0; }   /* cancels the 1rem right margin from "nav a" so it hugs the edge */
+.nav-user { color: white; font-weight: bold;}
+
+.nav-link-btn {                    /* make the logout button look like a nav link */
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+}
+.nav-link-btn:hover { color: white; }

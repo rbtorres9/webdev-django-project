@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Ingredient, Recipe, RecipeIngredient
+from .models import Ingredient, Recipe, RecipeIngredient, IngredientFlag
 
 class RecipeIngredientInline(admin.TabularInline):
     model = RecipeIngredient
@@ -13,3 +13,8 @@ class RecipeAdmin(admin.ModelAdmin):
 @admin.register(Ingredient)
 class IngredientAdmin(admin.ModelAdmin):
     search_fields = ["name"]
+
+@admin.register(IngredientFlag)
+class IngredientFlagAdmin(admin.ModelAdmin):
+    list_display = ["ingredient", "kind", "created"]
+    list_filter = ["kind"]

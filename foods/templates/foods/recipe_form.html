@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block title %}Add recipe{% endblock %}
+{% block title %}{% if recipe %}Edit recipe{% else %}Add recipe{% endif %}{% endblock %}
 {% block scripts %}
   <script src="{% static 'js/recipe_form.js' %}" defer></script>
 {% endblock %}
 {% block content %}
-  <h1>Add recipe</h1>
+  <h1>{% if recipe %}Edit recipe{% else %}Add recipe{% endif %}</h1>
 
   <form method="post" id="recipe-form">
     {% csrf_token %}
@@ -75,7 +75,11 @@
     </fieldset>
 
     <button type="submit">Save</button>
-    <a href="{% url 'foods:recipe_list' %}">Cancel</a>
+    {% if recipe %}
+      <a href="{% url 'foods:recipe_detail' recipe.pk %}">Cancel</a>
+    {% else %}
+      <a href="{% url 'foods:recipe_list' %}">Cancel</a>
+    {% endif %}
   </form>
 
 {% endblock %}

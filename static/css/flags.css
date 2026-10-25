@@ -1,0 +1,26 @@
+.flag-cell { white-space: nowrap; }
+.flag-toggle-label { margin-right: 0.75rem; font-size: 0.9rem; cursor: pointer; }
+
+.ingredient-table tr.flag-dislike     { background: #f1f1f1; }
+.ingredient-table tr.flag-restriction { background: #fff6e0; }
+.ingredient-table tr.flag-allergy     { background: #fdecea; }
+
+.flag-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0 0.4rem;
+  margin-left: 0.25rem;
+  border-radius: 999px;
+  border: 1px solid;
+}
+.flag-badge--allergy     { background: #fdecea; border-color: #f5b5ae; color: #8a1c10; }
+.flag-badge--restriction { background: #fff6e0; border-color: #f0d28a; color: #7a5200; }
+.flag-badge--dislike     { background: #f1f1f1; border-color: #ccc;    color: #555; }
+
+.flag-warning {
+  background: #fdecea;
+  border: 1px solid #f5b5ae;
+  color: #8a1c10;
+  padding: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}

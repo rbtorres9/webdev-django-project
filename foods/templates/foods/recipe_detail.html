@@ -1,15 +1,52 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}{{ recipe.name }}{% endblock %}
+{% block scripts %}
+  <script src="{% static 'js/recipe_detail.js' %}"> </script>
+{% endblock %}
+
+
 {% block content %}
   <h1>{{ recipe.name }}</h1>
+  {% if user.is_authenticated %}
+    <p><a href="{% url 'foods:recipe_edit' recipe.pk %}">Edit recipe</a></p>
+  {% endif %}
   <p>{{ recipe.description }}</p>
 
-  <p>Serves {{ recipe.servings }}</p>
+  <p>
+    <label for="serves">Serves</label>
+    <input type="number" id="serves" min="0.1" step="any"
+           value="{{ recipe.servings }}" data-servings="{{ recipe.servings }}">
+  </p>
 
   <h2>Ingredients</h2>
-  <ul>
-    {% for line in recipe.recipeingredient_set.all %}
-      <li>{{ line.display_quantity }} {{ line.unit }} {{ line.ingredient.name }}</li>
+  {% if flagged %}
+    <div class="flag-warning" role="alert">
+      <strong>Heads up:</strong> this recipe contains flagged ingredients:
+      {% for line in flagged %}
+        {{ line.ingredient.name }}{% for flag in line.ingredient_flags %}
+          <span class="flag-badge flag-badge--{{ flag.kind }}">{{ flag.get_kind_display }}</span>{% endfor %}{% if not forloop.last %},{% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <fieldset class="unit-toggle">
+    <legend>Units</legend>
+    <label><input type="radio" name="units" value="metric" checked> Metric</label>
+    <label><input type="radio" name="units" value="us"> US</label>
+  </fieldset>
+  <button type="button" id="reset-units">Reset to original</button>
+  <ul id="ingredient-list" data-recipe="{{ recipe.pk }}">
+    {% for line in lines %}
+      <li data-line="{{ line.pk }}" data-qty="{{ line.display_quantity }}" data-unit="{{ line.unit }}"
+          {% if line.ingredient_flags %}class="is-flagged"{% endif %}>
+        <span class="qty">{{ line.display_quantity }}</span>
+        <span class="unit">{{ line.unit }}</span>
+        {{ line.ingredient.name }}
+        {% for flag in line.ingredient_flags %}
+          <span class="flag-badge flag-badge--{{ flag.kind }}">{{ flag.get_kind_display }}</span>
+        {% endfor %}
+      </li>
     {% empty %}
       <li>None listed.</li>
     {% endfor %}

@@ -1,5 +1,8 @@
 from django.db import models
 from django.db.models.functions import Lower
+from django.core.exceptions import ValidationError
+from .utils import format_instruction_list, unwrap_json_string
+
 
 
 class Ingredient(models.Model):
@@ -17,6 +20,25 @@ class Ingredient(models.Model):
 
     def __str__(self):
         return self.name
+
+class IngredientFlag(models.Model):
+    class Kind(models.TextChoices):
+        ALLERGY = "allergy", "Allergy"
+        RESTRICTION = "restriction", "Restriction"
+        DISLIKE = "dislike", "Dislike"
+
+    ingredient = models.ForeignKey("Ingredient", on_delete=models.CASCADE, related_name="flags")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["kind"]
+        constraints = [
+            models.UniqueConstraint(fields=["ingredient", "kind"], name="unique_ingredient_flag"),
+        ]
+
+    def __str__(self):
+        return f"{self.ingredient.name}: {self.get_kind_display()}"
 
 
 class Recipe(models.Model):
@@ -38,6 +60,21 @@ class Recipe(models.Model):
 
     def __str__(self):
         return self.name
+
+    def apply_json_paste(self):
+        self.name = unwrap_json_string(self.name)
+        self.description = unwrap_json_string(self.description)
+        self.instructions = format_instruction_list(self.instructions)
+
+    def clean(self):
+        super().clean()
+        self.apply_json_paste()
+        if not self.name.strip():
+            raise ValidationError({"name": "Name can't be empty."})
+
+    def save(self, *args, **kwargs):
+        self.apply_json_paste()
+        super().save(*args, **kwargs)
 
 class RecipeIngredient(models.Model):
     recipe = models.ForeignKey("Recipe", on_delete=models.CASCADE)

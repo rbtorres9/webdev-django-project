@@ -7,15 +7,12 @@
   <title>{% block title %}NutriTrack{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="{% static 'css/forms.css' %}">
+    <link rel="stylesheet" href="{% static 'css/flags.css' %}">
+    <link rel="stylesheet" href="{% static 'css/navbar.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
 <body>
-    <nav>
-    <a href="{% url 'foods:recipe_list' %}"
-        {% if request.resolver_match.url_name == 'recipe_list' or request.resolver_match.url_name == 'recipe_detail' %}class="active"{% endif %}>Recipes</a>
-    <a href="{% url 'foods:ingredient_list' %}"
-        {% if request.resolver_match.url_name == 'ingredient_list' %}class="active"{% endif %}>Ingredients</a>
-    </nav>
+    {% include "includes/nav.html" %}
     <main>
         {% if messages %}
         <ul class="messages">

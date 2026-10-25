@@ -2,7 +2,9 @@
 {% block title %}Recipes{% endblock %}
 {% block content %}
   <h1>Recipes</h1>
-  <p><a href="{% url 'foods:recipe_create' %}">+ Add recipe</a></p>
+  {% if user.is_authenticated %}
+    <p><a href="{% url 'foods:recipe_create' %}">+ Add recipe</a></p>
+  {% endif %}
 
   <table>
     {% for recipe in recipes %}
@@ -13,7 +15,9 @@
                 action="{% url 'foods:recipe_delete' recipe.pk %}"
                 onsubmit="return confirm('Delete {{ recipe.name|escapejs }}?');">
             {% csrf_token %}
-            <button type="submit">Delete</button>
+            {% if user.is_authenticated %}
+              <button type="submit">Delete</button>
+            {% endif %}
           </form>
         </td>
       </tr>

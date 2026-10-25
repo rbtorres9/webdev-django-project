@@ -1,0 +1,18 @@
+{% with current=request.path %}
+<nav aria-label="Main Navigation">
+    <a href="{% url 'foods:recipe_list' %}" {% if "recipes" in current %}aria-current="page" {% endif %}>Recipes</a>
+    <a href="{% url 'foods:ingredient_list' %}" {% if "ingredients" in current %}aria-current="page"{% endif %}>Ingredients</a>
+
+    <div class="nav-auth">
+        {% if user.is_authenticated %}
+        <span class="nav-user">Logged in as: {{ user.username }}</span>
+        <form method="post" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="nav-link-btn">Log out</button>
+        </form>
+        {% else %}
+        <a href="{% url 'accounts:login' %}">Log in</a>
+        {% endif %}
+    </div>
+</nav>
+{% endwith %}

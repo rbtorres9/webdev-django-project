@@ -1,14 +1,21 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Ingredient List{% endblock %}
+{% block scripts %}
+  <script src="{% static 'js/ingredient_flag.js' %}"></script>
+{% endblock %}
 {% block content %}
   <div class="page-header">
     <h1>Ingredient List</h1>
-
-    <form method="post" class="inline-form">
-      {% csrf_token %}
-      {{ form.name }}
-      <button type="submit">Add</button>
-    </form>
+    
+    <!-- Auth required component -->
+    {% if user.is_authenticated %}
+      <form method="post" class="inline-form">
+        {% csrf_token %}
+        {{ form.name }}
+          <button type="submit">Add</button>
+      </form>
+    {% endif %}
 
     <form method="get" class="inline-form">
       <input name="q" value="{{ q }}" placeholder="Search ingredients">
@@ -23,21 +30,38 @@
     </p>
   {% endif %}
 
-  <table>
+  <table class="ingredient-table">
     {% for ingredient in ingredients %}
-      <tr>
+      <tr data-flag-url="{% url 'foods:ingredient_flag_toggle' ingredient.pk %}"
+          class="{% for kind in ingredient.active_flags %}flag-{{ kind }} {% endfor %}">
         <td>{{ ingredient.name }}</td>
+        <!-- Auth required component -->
+        {% if user.is_authenticated %}
+        <td class="flag-cell">
+          {% for value, label in flag_kinds %}
+            <label class="flag-toggle-label">
+              <input type="checkbox" class="flag-toggle" data-kind="{{ value }}"
+                    {% if value in ingredient.active_flags %}checked{% endif %}>
+              {{ label }}
+            </label>
+          {% endfor %}
+        </td>
+        {% endif %}
+        
         <td>
+          <!-- Auth required component -->
+          {% if user.is_authenticated %}
           <form method="post"
                 action="{% url 'foods:ingredient_delete' ingredient.pk %}"
                 onsubmit="return confirm('Delete {{ ingredient.name|escapejs }}?');">
             {% csrf_token %}
-            <button type="submit">Delete</button>
+              <button type="submit">Delete</button>
           </form>
+          {% endif %}
         </td>
       </tr>
     {% empty %}
-      <tr><td>No ingredients found.</td></tr>
+      <tr><td colspan="3">No ingredients found.</td></tr>
     {% endfor %}
   </table>
 {% endblock %}
