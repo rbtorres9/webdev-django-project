@@ -1,0 +1,98 @@
+Name: 
+Cheese Omelette
+Description: 
+A classic cheese omelette made by whisking eggs and folding in melted cheese for a simple, flavorful breakfast.
+Instructions:
+1. Crack the eggs into a bowl and whisk them until the yolks and whites are fully combined.
+2. Add a pinch of salt and pepper to the eggs and whisk again.
+3. Heat the butter in a non-stick frying pan over medium heat until melted and slightly bubbling.
+4. Pour the beaten eggs into the pan and tilt it to spread the eggs evenly across the surface.
+5. Cook the eggs without stirring until they start to set but the surface is still slightly runny.
+6. Sprinkle the grated cheese evenly over one half of the omelette.
+7. Use a spatula to carefully fold the other half of the omelette over the cheese.
+8. Cook for another minute or until the cheese has melted and the eggs are fully cooked.
+9. Slide the omelette onto a plate and serve immediately.
+Servings:
+1
+Ingredients:
+Salt 1 pinch
+Butter 1 tbsp
+Egg 3 piece
+Cheese 50 g
+
+
+sample recipeapi json
+
+{
+  "data": [
+    {
+      "id": 1712,
+      "name": "Cheese Omelette",
+      "description": "A classic cheese omelette made by whisking eggs and folding in melted cheese for a simple, flavorful breakfast.",
+      "difficulty": "easy",
+      "meal_type": "breakfast",
+      "cuisine": "french",
+      "dietary_tags": [
+        "gluten_free",
+        "nut_free",
+        "vegetarian"
+      ],
+      "servings": 1,
+      "prep_time": 5,
+      "cook_time": 5,
+      "calories_per_serving": 350,
+      "protein": 20,
+      "instructions": [
+        "Crack the eggs into a bowl and whisk them until the yolks and whites are fully combined.",
+        "Add a pinch of salt and pepper to the eggs and whisk again.",
+        "Heat the butter in a non-stick frying pan over medium heat until melted and slightly bubbling.",
+        "Pour the beaten eggs into the pan and tilt it to spread the eggs evenly across the surface.",
+        "Cook the eggs without stirring until they start to set but the surface is still slightly runny.",
+        "Sprinkle the grated cheese evenly over one half of the omelette.",
+        "Use a spatula to carefully fold the other half of the omelette over the cheese.",
+        "Cook for another minute or until the cheese has melted and the eggs are fully cooked.",
+        "Slide the omelette onto a plate and serve immediately."
+      ],
+      "ingredients": [
+        {
+          "id": 6,
+          "name": "Salt",
+          "category": "condiment",
+          "quantity": 1,
+          "unit": "pinch",
+          "optional": false
+        },
+        {
+          "id": 7,
+          "name": "Black pepper",
+          "category": "condiment",
+          "quantity": 1,
+          "unit": "pinch",
+          "optional": false
+        },
+        {
+          "id": 25,
+          "name": "Butter",
+          "category": "dairy",
+          "quantity": 1,
+          "unit": "tbsp",
+          "optional": false
+        },
+        {
+          "id": 29,
+          "name": "Egg",
+          "category": "egg",
+          "quantity": 3,
+          "unit": "piece",
+          "optional": false
+        },
+        {
+          "id": 236,
+          "name": "Cheese",
+          "category": "dairy",
+          "quantity": 50,
+          "unit": "g",
+          "optional": false
+        }
+      ]
+    }

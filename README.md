@@ -40,3 +40,22 @@ Fall 2026
 ##### Notes
   - .env file ignored from commit (no .env file at the moment anyway)
   - db.sqlite3 ignored. New data needed for testing
+
+
+### Project Check In 02
+
+#### Changelog
+  - Unit Conversion: US/Metric toggle, Unit Conversion drop-down selection, Servings Scaling number input field
+  - Implemented helper function that converts json format inputs to a clean view for HTML parsing, under utils.py. This is to set up future API source inputs for recipes.
+  - Implemented flags for allergies, restrictions, dislikes, etc (potentially could add more later). Toggles apply to recipe views as warnings.
+  - Implemented login behaviour. Wrapped add/edit/delete components to require login. Wrapped flagging features as well, as it is a feature for logged in users.
+
+
+#### To Be Added/Fixed
+  - Working User/Account model so that features such as ingredient flagging and unit measurements preferences are stored per user.
+  - Implement an ingredient substitute for flagged recipes
+  - Implement a recipe suggestion when viewing recipes that are virtually undoable (i.e. cannot substitute eggs with anything else for Omelette, as it is the main defining ingredient)
+
+###### Notes
+  - As database is not committed, sample entry provided in recipe_test.txt. Sample json data structure provided below. 
+  - Pasting a list of string (following instructions: ["...", "...", ...] according to json format) will auto convert to numbered list after save (applies to admin panel too). Text wrapped with ("") also converts to remove the symbol, to follow overall json format conversion.
