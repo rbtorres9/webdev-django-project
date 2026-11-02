@@ -1,14 +1,27 @@
 {% extends 'base.html' %}
 {% block title %}Recipes{% endblock %}
+{% load static %}
+{% block scripts %}
+  <script src="{% static 'js/search.js' %}"></script>
+{% endblock %}
 {% block content %}
   <h1>Recipes</h1>
   {% if user.is_authenticated %}
-    <p><a href="{% url 'foods:recipe_create' %}">+ Add recipe</a></p>
+    <p>
+      <a href="{% url 'foods:recipe_create' %}">+ Add recipe</a>
+      · <a href="{% url 'foods:recipe_export' %}">Export JSON</a>
+    </p>
+
   {% endif %}
+
+  <div class="search-function">
+    <input id="search" placeholder="Search recipes" autocomplete="off">
+    <button id="search-clear" type="button">Clear</button>
+  </div>
 
   <table>
     {% for recipe in recipes %}
-      <tr>
+      <tr class="search-row" data-name="{{ recipe.name|lower }}">
         <td><a href="{% url 'foods:recipe_detail' recipe.pk %}">{{ recipe.name }}</a></td>
         <td>
           <form method="post"
@@ -24,5 +37,6 @@
     {% empty %}
       <tr><td>No recipes yet.</td></tr>
     {% endfor %}
+    <tr id="search-no-match" hidden><td>No recipes match for "<span></span>"</td></tr>
   </table>
 {% endblock %}

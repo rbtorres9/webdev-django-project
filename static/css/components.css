@@ -1,0 +1,7 @@
+/* in-line search input box and button container */
+.search-function {
+    display: flex;
+    flex-direction: row;
+    gap: 0.4rem;
+    margin: 0;
+}

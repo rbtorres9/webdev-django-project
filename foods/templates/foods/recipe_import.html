@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}Import recipe{% endblock %}
+{% block content %}
+  <h1>Import recipe</h1>
+
+  <form method="get" action="{% url 'foods:recipe_import' %}">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search recipes by name" autofocus>
+    <button type="submit">Search</button>
+  </form>
+
+  {% if q %}
+    <table>
+      {% for r in results %}
+        <tr>
+          <td>{{ r.name }}</td>
+          <td>serves {{ r.servings }}</td>
+          <td>
+            {% if r.already_saved %}
+              <span class="hint">already in your recipes</span>
+            {% else %}
+              <a href="{% url 'foods:recipe_create' %}?import={{ r.id }}">Import</a>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td>No recipes found for "{{ q }}".</td></tr>
+      {% endfor %}
+    </table>
+
+    {% if meta.last_page > 1 %}
+      <p>
+        {% if meta.current_page > 1 %}
+          <a href="?q={{ q|urlencode }}&page={{ meta.current_page|add:'-1' }}">&laquo; Prev</a>
+        {% endif %}
+        Page {{ meta.current_page }} of {{ meta.last_page }}
+        {% if meta.current_page < meta.last_page %}
+          <a href="?q={{ q|urlencode }}&page={{ meta.current_page|add:'1' }}">Next &raquo;</a>
+        {% endif %}
+      </p>
+    {% endif %}
+  {% endif %}
+
+  <p><a href="{% url 'foods:recipe_list' %}">Back to recipes</a></p>
+{% endblock %}

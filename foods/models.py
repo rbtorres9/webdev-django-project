@@ -1,6 +1,7 @@
 from django.db import models
 from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
+from django.conf import settings
 from .utils import format_instruction_list, unwrap_json_string
 
 
@@ -27,6 +28,7 @@ class IngredientFlag(models.Model):
         RESTRICTION = "restriction", "Restriction"
         DISLIKE = "dislike", "Dislike"
 
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ingredient_flags")
     ingredient = models.ForeignKey("Ingredient", on_delete=models.CASCADE, related_name="flags")
     kind = models.CharField(max_length=12, choices=Kind.choices)
     created = models.DateTimeField(auto_now_add=True)
@@ -34,11 +36,11 @@ class IngredientFlag(models.Model):
     class Meta:
         ordering = ["kind"]
         constraints = [
-            models.UniqueConstraint(fields=["ingredient", "kind"], name="unique_ingredient_flag"),
+            models.UniqueConstraint(fields=["user", "ingredient", "kind"], name="unique_user_ingredient_flag"),
         ]
 
     def __str__(self):
-        return f"{self.ingredient.name}: {self.get_kind_display()}"
+        return f"{self.user}: {self.ingredient.name} ({self.get_kind_display()})"
 
 
 class Recipe(models.Model):
@@ -78,7 +80,7 @@ class Recipe(models.Model):
 
 class RecipeIngredient(models.Model):
     recipe = models.ForeignKey("Recipe", on_delete=models.CASCADE)
-    ingredient = models.ForeignKey("Ingredient", on_delete=models.CASCADE)
+    ingredient = models.ForeignKey("Ingredient", on_delete=models.PROTECT)
     quantity = models.DecimalField(max_digits=8, decimal_places=3)
 
     UNIT_CHOICES = [

@@ -4,5 +4,8 @@
   {% csrf_token %}
   {{ form.as_p }}
   <button type="submit">Log in</button>
+  <span>·</span>
+  <a href="{% url 'accounts:register' %}">Sign up</a>
 </form>
+
 {% endblock %}

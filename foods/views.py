@@ -3,12 +3,16 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_POST 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Prefetch
 from django.http import JsonResponse
 
 from .forms import IngredientForm, RecipeForm, IngredientLineFormSet
 from .models import Ingredient, Recipe, IngredientFlag
 
+from .recipe_apis.recipeapi_io.api_views import import_initial
+from .recipe_apis.recipeapi_io.recipe_api import RecipeAPIError
+
+# --- INGREDIENT ---
 
 def ingredient_list(request):
     if request.method == 'POST':
@@ -27,18 +31,19 @@ def ingredient_list(request):
     else:
         form = IngredientForm()
 
-    q = request.GET.get('q', '').strip()
-    ingredients = Ingredient.objects.filter(name__icontains=q) if q else Ingredient.objects.all()
-    ingredients = ingredients.prefetch_related('flags')
+
+    ingredients = Ingredient.objects.all()
+    if request.user.is_authenticated:
+        ingredients = ingredients.prefetch_related(Prefetch(
+            'flags',
+            queryset=IngredientFlag.objects.filter(user=request.user),
+            to_attr='my_flags',
+        ))
     for ingredient in ingredients:
-        # only activate flags when user is logged in
-        ingredient.active_flags = (
-            {flag.kind for flag in ingredient.flags.all()}
-            if request.user.is_authenticated else set()
-        )
+        # only this user's flags; logged-out users get none
+        ingredient.active_flags = {flag.kind for flag in getattr(ingredient, 'my_flags', [])}
     return render(request, 'foods/ingredient_list.html', {
         'ingredients': ingredients,
-        'q': q,
         'form': form,
         'flag_kinds': IngredientFlag.Kind.choices,
     })
@@ -67,28 +72,35 @@ def ingredient_flag_toggle(request, pk):
 
     active = request.POST.get('active') == '1'
     if active:
-        IngredientFlag.objects.get_or_create(ingredient=ingredient, kind=kind)
+        IngredientFlag.objects.get_or_create(user=request.user, ingredient=ingredient, kind=kind)
     else:
-        IngredientFlag.objects.filter(ingredient=ingredient, kind=kind).delete()
+        IngredientFlag.objects.filter(user=request.user, ingredient=ingredient, kind=kind).delete()
 
     return JsonResponse({'ingredient': ingredient.pk, 'kind': kind, 'active': active})
 
+# --- RECIPE ---
+
 def recipe_list(request):
-    return render(request, 'foods/recipe_list.html',
-                  {'recipes': Recipe.objects.all()})
+    recipes = Recipe.objects.all()
+    return render(request, 'foods/recipe_list.html', {
+        'recipes': recipes,
+    })
 
 
 def recipe_detail(request, pk):
     recipe = get_object_or_404(Recipe, pk=pk)
-    lines = list(
-        recipe.recipeingredient_set
-        .select_related('ingredient')
-        .prefetch_related('ingredient__flags')
-    )
-    # only activate ingredient flags when user is logged in
-    show_flags = request.user.is_authenticated
+    lines_qs = recipe.recipeingredient_set.select_related('ingredient')
+    if request.user.is_authenticated:
+        lines_qs = lines_qs.prefetch_related(Prefetch(
+            'ingredient__flags',
+            queryset=IngredientFlag.objects.filter(user=request.user),
+            to_attr='my_flags',
+        ))
+    lines = list(lines_qs)
+    # only this user's flags; logged-out users get none
     for line in lines:
-        line.ingredient_flags = list(line.ingredient.flags.all()) if show_flags else []
+        line.ingredient_flags = getattr(line.ingredient, 'my_flags', [])
+
     flagged = [line for line in lines if line.ingredient_flags]
     return render(request, 'foods/recipe_detail.html', {
         'recipe': recipe,
@@ -99,11 +111,20 @@ def recipe_detail(request, pk):
 # recipe_form.html
 @login_required
 def recipe_create(request):
-    form = RecipeForm(request.POST or None)
-    lines = IngredientLineFormSet(request.POST or None, prefix="lines")
+    try:
+        recipe_initial, line_initial = import_initial(request)
+    except RecipeAPIError as e:
+        messages.error(request, str(e))
+        return redirect("foods:recipe_import")
+    form = RecipeForm(request.POST or None, initial=recipe_initial)
+    lines = IngredientLineFormSet(request.POST or None, prefix="lines", initial=line_initial)
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
         recipe = form.save_with_lines(lines)
         messages.success(request, f'Added recipe "{recipe.name}".')
+        # if the recipe add came from importing from API, pull them back to the import from API page
+        if request.GET.get("import"):
+            return redirect("foods:recipe_import")
+        # else, pull them back to the recipe list
         return redirect("foods:recipe_list")
     return render(request, "foods/recipe_form.html", {
         "form": form,

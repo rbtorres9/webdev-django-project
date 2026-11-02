@@ -3,6 +3,7 @@
 {% block title %}Ingredient List{% endblock %}
 {% block scripts %}
   <script src="{% static 'js/ingredient_flag.js' %}"></script>
+  <script src="{% static 'js/search.js' %}"></script>
 {% endblock %}
 {% block content %}
   <div class="page-header">
@@ -16,11 +17,11 @@
           <button type="submit">Add</button>
       </form>
     {% endif %}
-
-    <form method="get" class="inline-form">
-      <input name="q" value="{{ q }}" placeholder="Search ingredients">
-      <button type="submit">Search</button>
-    </form>
+    
+    <div class="search-function">
+      <input id="search" placeholder="Search recipes" autocomplete="off">
+      <button id="search-clear" type="button">Clear</button>
+    </div>
   </div>
 
   {% if q %}
@@ -33,7 +34,8 @@
   <table class="ingredient-table">
     {% for ingredient in ingredients %}
       <tr data-flag-url="{% url 'foods:ingredient_flag_toggle' ingredient.pk %}"
-          class="{% for kind in ingredient.active_flags %}flag-{{ kind }} {% endfor %}">
+          data-name="{{ ingredient.name|lower }}"
+          class="search-row {% for kind in ingredient.active_flags %}flag-{{ kind }} {% endfor %}">
         <td>{{ ingredient.name }}</td>
         <!-- Auth required component -->
         {% if user.is_authenticated %}
@@ -61,7 +63,9 @@
         </td>
       </tr>
     {% empty %}
-      <tr><td colspan="3">No ingredients found.</td></tr>
+      <tr><td>No ingredients found.</td></tr>
     {% endfor %}
+    <tr id="search-no-match" hidden><td>No ingredients match for "<span></span>".</td></tr>
+
   </table>
 {% endblock %}

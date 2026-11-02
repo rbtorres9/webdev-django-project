@@ -11,9 +11,14 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 from pathlib import Path
+import environ
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Read .env file
+env = environ.Env()
+environ.Env.read_env(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
@@ -38,10 +43,12 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'foods',
+    'accounts',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'config.middleware.SeparateAdminSessionMiddleware', # custom adminpage-userpage separate session
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -133,3 +140,16 @@ MAILERS = {
 LOGIN_URL = 'accounts:login'
 LOGIN_REDIRECT_URL = 'foods:recipe_list'
 LOGOUT_REDIRECT_URL = 'foods:recipe_list'
+
+
+# recipe API key
+RECIPE_API_KEY = env("RECIPE_API_KEY", default="")
+
+# cache (used to save recipe API requests)
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / ".django_cache",
+        "OPTIONS": {"MAX_ENTRIES": 1000},
+    }
+}

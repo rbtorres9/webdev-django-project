@@ -6,7 +6,10 @@
 {% endblock %}
 {% block content %}
   <h1>{% if recipe %}Edit recipe{% else %}Add recipe{% endif %}</h1>
-
+   <p>
+    <a href="{% url 'foods:recipe_import' %}">Import from API</a>
+    · <a href="{% url 'foods:recipe_import_file' %}">Import from file</a>
+  </p>
   <form method="post" id="recipe-form">
     {% csrf_token %}
     {{ form.non_field_errors }}

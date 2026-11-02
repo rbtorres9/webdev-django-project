@@ -20,6 +20,11 @@ class IngredientLineForm(forms.Form):
 
 
 class BaseIngredientLineFormSet(forms.BaseFormSet):
+    # if the recipe has already fielded ingredient list, do not generate any empty textfields
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.initial:
+            self.extra = 0
     def clean(self):
         if any(self.errors):
             return
@@ -34,6 +39,8 @@ class BaseIngredientLineFormSet(forms.BaseFormSet):
             seen.add(key)
 
 
+
+# for empty recipes (new), generate 5 empty ingredients text field
 IngredientLineFormSet = forms.formset_factory(
     IngredientLineForm,
     formset=BaseIngredientLineFormSet,

@@ -16,5 +16,5 @@ class IngredientAdmin(admin.ModelAdmin):
 
 @admin.register(IngredientFlag)
 class IngredientFlagAdmin(admin.ModelAdmin):
-    list_display = ["ingredient", "kind", "created"]
-    list_filter = ["kind"]
+    list_display = ["user", "ingredient", "kind", "created"]
+    list_filter = ["kind", "user"]

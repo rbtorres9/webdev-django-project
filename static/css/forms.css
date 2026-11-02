@@ -23,6 +23,14 @@ td form { margin: 0; }
   resize: vertical;
 }
 
+.form-field input[type="email"],
+.form-field input[type="password"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.auth-form { max-width: 24rem; }
+.auth-form .hint { display: block; margin-left: 0; }
+
 /* Inline field: label and field on one line (Name) */
 .form-row {
   display: flex;
