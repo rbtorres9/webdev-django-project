@@ -53,7 +53,15 @@ def ingredient_list(request):
 def ingredient_delete(request, pk):
     ingredient = get_object_or_404(Ingredient, pk=pk)
     name = ingredient.name
-    ingredient.delete()
+
+    # Ingredient has Protected
+    try:
+        ingredient.delete()
+    except ProtectedError as e:
+        in_use = list(Recipe.objects.filter(ingredients__name=name))
+        messages.error(request, f"\'{name}\' is used in {in_use}, cannot delete.")
+        return redirect('foods:ingredient_list')
+
     messages.success(request, f'Deleted ingredient "{name}".')
     return redirect('foods:ingredient_list')
 

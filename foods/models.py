@@ -80,7 +80,8 @@ class Recipe(models.Model):
 
 class RecipeIngredient(models.Model):
     recipe = models.ForeignKey("Recipe", on_delete=models.CASCADE)
-    ingredient = models.ForeignKey("Ingredient", on_delete=models.PROTECT)
+    # protect from deleting an ingredient when there is recipe(s) using them
+    ingredient = models.ForeignKey("Ingredient", on_delete=models.PROTECT)  
     quantity = models.DecimalField(max_digits=8, decimal_places=3)
 
     UNIT_CHOICES = [
@@ -99,4 +100,7 @@ class RecipeIngredient(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["recipe", "ingredient"], name="unique_recipe_ingredient"),
         ]
+
+    def __str__(self):
+        return self.name
 
