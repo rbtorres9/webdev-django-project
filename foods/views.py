@@ -58,8 +58,12 @@ def ingredient_delete(request, pk):
     try:
         ingredient.delete()
     except ProtectedError as e:
-        in_use = list(Recipe.objects.filter(ingredients__name=name))
-        messages.error(request, f"\'{name}\' is used in {in_use}, cannot delete.")
+        # Get recipe entries with said ingredients, list their name values (<Recipe:recipe__name> => recipe__name),
+        # convert the queryset to list, then convert the list to string in ',' separator format
+        in_use = ', '.join(
+            list(Recipe.objects.filter(ingredients__name=name).values_list('name', flat=True))
+            )
+        messages.error(request, f"\'{name}\' is used in Recipes: \'{in_use}\'. Cannot delete.")
         return redirect('foods:ingredient_list')
 
     messages.success(request, f'Deleted ingredient "{name}".')
