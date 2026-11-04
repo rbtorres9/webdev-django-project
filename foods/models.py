@@ -50,6 +50,17 @@ class Recipe(models.Model):
     ingredients = models.ManyToManyField("Ingredient", through="RecipeIngredient")
     servings = models.PositiveBigIntegerField(default=1)
 
+    class Source(models.TextChoices):
+        FROM_API = "api"
+        MANUAL = "manual", "user input"
+
+    source = models.CharField(max_length=20, choices=Source.choices, default=Source.MANUAL)
+    source_name = models.CharField(max_length=100, blank=True, default="")
+    source_ref = models.CharField(max_length=50, blank=True, default="")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, 
+                                   on_delete=models.SET_NULL, related_name="recipes_created")
+
+
     class Meta:
         ordering = ['name']
         constraints = [
@@ -62,6 +73,9 @@ class Recipe(models.Model):
 
     def __str__(self):
         return self.name
+
+    def can_edit(self, user):
+        return user.is_authenticated and self.created_by_id == user.id
 
     def apply_json_paste(self):
         self.name = unwrap_json_string(self.name)

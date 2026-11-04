@@ -10,12 +10,16 @@ from django.core.cache import cache
 
 from ...utils import format_instruction_list
 
+from ...models import Recipe
+
 BASE_URL = "https://recipeapi.io/api/v1"
 TIMEOUT = 10  # seconds
 PER_PAGE = 10  # free plan max
 
 SEARCH_TTL = 60 * 60 * 24        # keep search results 1 day
 RECIPE_TTL = 60 * 60 * 24 * 7    # keep full recipes 1 week
+
+SOURCE_NAME = "recipeapi.io"
 
 class RecipeAPIError(Exception):
     """Any problem talking to the recipe API, with a message safe to show the user."""
@@ -172,3 +176,6 @@ def to_form_initial(data):
         lines.append({"name": name, "quantity": quantity, "unit": unit})
 
     return recipe_initial, lines, warnings
+
+def source_info(api_id):
+    return {"source": Recipe.Source.API, "source_name": SOURCE_NAME}
