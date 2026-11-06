@@ -80,5 +80,5 @@ Fall 2026
   - Implement a recipe suggestion when viewing recipes that are virtually undoable (i.e. cannot substitute eggs with anything else for Omelette, as it is the main defining ingredient)
   - Implement a "fork" feature where users can modify and create their own version of an existing recipe
 
-#### 
+###### Notes
   - .env file will be provided on submission note, specifically for the recipe api key. Current API source tested and imported: recipeapi.io
