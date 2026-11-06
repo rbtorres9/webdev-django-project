@@ -59,3 +59,26 @@ Fall 2026
 ###### Notes
   - As database is not committed, sample entry provided in recipe_test.txt. Sample json data structure provided below. 
   - Pasting a list of string (following instructions: ["...", "...", ...] according to json format) will auto convert to numbered list after save (applies to admin panel too). Text wrapped with ("") also converts to remove the symbol, to follow overall json format conversion.
+
+
+
+### Project Check In 03
+
+#### Changelog
+  - Added custom User model through extending django.contrib.auth.models User via AbstractUser
+    - for user auth behaviours, used get_user_model() to obtain auth credentials, as on settings.py AUTH_USER_MODEL is now pointing to the custom-defined User from accounts/models.py
+  - Flags are now per user, with POST method sent to the server on toggle (thru ingredient_flag.js)
+  - Search component implemented with responsive text input. Triggers search filter as user types.
+  - Implemented "Import from API" and "Export as JSON" functionalities. This eases up test development for APIs and other backend functions.
+    - .env file will be provided on submission note, specifically for the recipe api key. Current API source tested and imported: recipeapi.io
+  - Included Source field on Recipe model that will be utilised for linking user modified recipe details
+  - User page available thru /user/`<username>`. Currently only has the recipe_created counter and link to recipes imported/created by the user.
+
+
+#### To Be Added/Fixed
+  - Implement an ingredient substitute for flagged recipes
+  - Implement a recipe suggestion when viewing recipes that are virtually undoable (i.e. cannot substitute eggs with anything else for Omelette, as it is the main defining ingredient)
+  - Implement a "fork" feature where users can modify and create their own version of an existing recipe
+
+#### 
+  - .env file will be provided on submission note, specifically for the recipe api key. Current API source tested and imported: recipeapi.io
