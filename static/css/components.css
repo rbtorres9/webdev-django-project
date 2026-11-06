@@ -5,3 +5,26 @@
     gap: 0.4rem;
     margin: 0;
 }
+
+
+/* Cards layout */
+.card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1.25rem;
+    background: #fff;
+    border: 1px solid;
+    border-radius: 8px;
+    text-decoration: none;
+}
+
+.stat-card-number { font-size: 2rem; font-weight: 700; color: var(--accent); }
+.stat-card-label  { font-size: 0.95rem; }

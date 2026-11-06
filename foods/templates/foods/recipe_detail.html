@@ -8,9 +8,19 @@
 
 {% block content %}
   <h1>{{ recipe.name }}</h1>
-  {% if user.is_authenticated %}
+  {% if can_edit %}
     <p><a href="{% url 'foods:recipe_edit' recipe.pk %}">Edit recipe</a></p>
   {% endif %}
+  <p class="hint">
+    Source: {{ recipe.source_label }}{% if recipe.source_ref %} (#{{ recipe.source_ref }}){% endif %}
+    · Added by  
+    {% if recipe.created_by %}
+      <a href="{% url 'user_profile' recipe.created_by.username %}">{{ recipe.created_by.username }}</a>
+    {% else %}
+      Unknown
+    {% endif %}
+  </p>
+
   <p>{{ recipe.description }}</p>
 
   <p>
@@ -25,7 +35,7 @@
       <strong>Heads up:</strong> this recipe contains flagged ingredients:
       {% for line in flagged %}
         {{ line.ingredient.name }}{% for flag in line.ingredient_flags %}
-          <span class="flag-badge flag-badge--{{ flag.kind }}">{{ flag.get_kind_display }}</span>{% endfor %}{% if not forloop.last %},{% endif %}
+          <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>{% endfor %}{% if not forloop.last %},{% endif %}
       {% endfor %}
     </div>
   {% endif %}
@@ -44,7 +54,7 @@
         <span class="unit">{{ line.unit }}</span>
         {{ line.ingredient.name }}
         {% for flag in line.ingredient_flags %}
-          <span class="flag-badge flag-badge--{{ flag.kind }}">{{ flag.get_kind_display }}</span>
+          <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>
         {% endfor %}
       </li>
     {% empty %}

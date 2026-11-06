@@ -50,7 +50,8 @@
         <tbody>
           {% for line in lines %}
             <tr class="line-row">
-              <td>{{ line.name.errors }}{{ line.name }} <span class="hint new-flag"></span></td>              <td>{{ line.quantity.errors }}{{ line.quantity }}</td>
+              <td>{{ line.name.errors }}{{ line.name }} <span class="hint new-flag"></span></td>              
+              <td>{{ line.quantity.errors }}{{ line.quantity }}</td>
               <td>{{ line.unit.errors }}{{ line.unit }}</td>
               <td>{{ line.DELETE }}</td>
             </tr>

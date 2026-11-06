@@ -7,6 +7,7 @@ from .models import Ingredient, Recipe, RecipeIngredient
 MAX_NAME = Ingredient._meta.get_field('name').max_length
 
 
+# Ingredient form section
 class IngredientLineForm(forms.Form):
     name = forms.CharField(
         max_length=MAX_NAME,
@@ -53,10 +54,17 @@ class RecipeForm(forms.ModelForm):
         model = Recipe
         fields = ['name', 'description', 'instructions', 'servings']
 
-    def save_with_lines(self, lines):
+    def save_with_lines(self, lines, user=None, source=None):
         with transaction.atomic():
-            recipe = self.save()
+            recipe = self.save(commit=False)
+            if recipe.pk is None:            # brand-new recipe
+                recipe.created_by = user
+            if source:                       # {"source": ..., "source_name": ..., "source_ref": ...}
+                for field, value in source.items():
+                    setattr(recipe, field, value)
+            recipe.save()
             recipe.recipeingredient_set.all().delete()
+
             for data in lines.cleaned_data:
                 if not data or data.get("DELETE"):
                     continue

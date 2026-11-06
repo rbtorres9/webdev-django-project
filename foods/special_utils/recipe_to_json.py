@@ -17,7 +17,20 @@ class RecipeFileError(Exception):
  
  
 # ---------- import ----------
- 
+
+def _file_source(item, filename):
+    """Keep an API origin carried in an exported file; otherwise the file itself is the source."""
+    src = item.get("source")
+    if isinstance(src, dict) and src.get("type") == Recipe.Source.API and src.get("name"):
+        return {
+            "source": Recipe.Source.API,
+            "source_name": str(src["name"])[:100],
+            "source_ref": str(src.get("ref") or "")[:50],
+        }
+    return {"source": Recipe.Source.FILE, "source_name": filename[:100], "source_ref": ""}
+
+
+
 def parse_recipe_file(upload):
     """Read an uploaded JSON file into a list of entries that can be stored in the session."""
     if upload.size > MAX_BYTES:
@@ -51,8 +64,11 @@ def parse_recipe_file(upload):
         except (AttributeError, TypeError):
             skipped += 1
             continue
-        entries.append({"recipe": recipe, "lines": lines, "warnings": warnings})
- 
+        entries.append({
+            "recipe": recipe, "lines": lines, "warnings": warnings,
+            "source": _file_source(item, upload.name),
+            "original_name": recipe["name"],
+        }) 
     if not entries:
         raise RecipeFileError("No recipes found in that file.")
     return entries, skipped
@@ -98,6 +114,7 @@ def prepare_entries(entries):
             "index": index,
             "name": recipe["name"],
             "existing_name": existing_name,
+            "existing": existing,
             "picked": entry.get("picked", valid),
             "servings": recipe["servings"],
             "ingredient_names": [line["name"] for line in entry["lines"]],
@@ -110,7 +127,7 @@ def prepare_entries(entries):
     return previews
 
 
-def save_entries(entries, overwrite=False):
+def save_entries(entries, user, overwrite=False):
     """Save the picked entries. Returns (saved_names, problems); nothing is saved if there are problems."""
     picked = [p for p in prepare_entries(entries) if p["picked"]]
     problems = []
@@ -124,7 +141,12 @@ def save_entries(entries, overwrite=False):
         for error in p["errors"]:
             problems.append(f'{p["name"] or "(no name)"}: {error}')
 
-    conflicts = [p["existing_name"] for p in picked if p["existing_name"]]
+    locked = [p["existing_name"] for p in picked if p["existing"] and not p["existing"].can_edit(user)]
+    if locked:
+        problems.append(
+            f"Added by another user, so they can't be overwritten: {', '.join(locked)}. Rename them to import as new."
+        )
+    conflicts = [p["existing_name"] for p in picked if p["existing"] and p["existing"].can_edit(user)]
     if conflicts and not overwrite:
         problems.append(
             f"Already in your recipes: {', '.join(conflicts)}. Rename them, or confirm the overwrite."
@@ -133,8 +155,18 @@ def save_entries(entries, overwrite=False):
     if problems:
         return [], problems
 
+    saved = []
     with transaction.atomic():
-        saved = [p["form"].save_with_lines(p["lines"]).name for p in picked]
+        for p in picked:
+            entry = entries[p["index"]]
+            # --- CHANGE: `renamed` check and `modified=` removed ---
+            recipe = p["form"].save_with_lines(
+                p["lines"],
+                user=user,
+                source=entry.get("source"),
+            )
+            # --- END CHANGE ---
+            saved.append(recipe.name)
     return saved, []
  
  
@@ -156,6 +188,7 @@ def recipes_to_json(recipes):
             "name": recipe.name,
             "description": recipe.description,
             "servings": recipe.servings,
+            "source": {"type": recipe.source, "name": recipe.source_name, "ref": recipe.source_ref},
             "instructions": _steps(recipe.instructions),
             "ingredients": [
                 {

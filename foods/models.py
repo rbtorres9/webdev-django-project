@@ -23,24 +23,24 @@ class Ingredient(models.Model):
         return self.name
 
 class IngredientFlag(models.Model):
-    class Kind(models.TextChoices):
+    class Type(models.TextChoices):
         ALLERGY = "allergy", "Allergy"
         RESTRICTION = "restriction", "Restriction"
         DISLIKE = "dislike", "Dislike"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ingredient_flags")
     ingredient = models.ForeignKey("Ingredient", on_delete=models.CASCADE, related_name="flags")
-    kind = models.CharField(max_length=12, choices=Kind.choices)
+    flag_type = models.CharField(max_length=12, choices=Type.choices)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["kind"]
+        ordering = ["flag_type"]
         constraints = [
-            models.UniqueConstraint(fields=["user", "ingredient", "kind"], name="unique_user_ingredient_flag"),
+            models.UniqueConstraint(fields=["user", "ingredient", "flag_type"], name="unique_user_ingredient_flag"),
         ]
 
     def __str__(self):
-        return f"{self.user}: {self.ingredient.name} ({self.get_kind_display()})"
+        return f"{self.user}: {self.ingredient.name} ({self.get_flag_type_display()})"
 
 
 class Recipe(models.Model):
@@ -49,16 +49,17 @@ class Recipe(models.Model):
     instructions = models.TextField(blank=True)
     ingredients = models.ManyToManyField("Ingredient", through="RecipeIngredient")
     servings = models.PositiveBigIntegerField(default=1)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, 
+                                on_delete=models.SET_NULL, related_name="recipes_created")
+
 
     class Source(models.TextChoices):
-        FROM_API = "api"
+        FROM_API = "API", "api"
         MANUAL = "manual", "user input"
 
     source = models.CharField(max_length=20, choices=Source.choices, default=Source.MANUAL)
     source_name = models.CharField(max_length=100, blank=True, default="")
     source_ref = models.CharField(max_length=50, blank=True, default="")
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, 
-                                   on_delete=models.SET_NULL, related_name="recipes_created")
 
 
     class Meta:
@@ -74,8 +75,15 @@ class Recipe(models.Model):
     def __str__(self):
         return self.name
 
+    # only user who created the entry and an admin can modify
     def can_edit(self, user):
-        return user.is_authenticated and self.created_by_id == user.id
+        return user.is_authenticated and (self.created_by_id == user.id or user.is_staff)
+
+    @property
+    def source_label(self):
+        if self.source == self.Source.MANUAL:
+            return self.get_source_display()
+        return self.source_name or self.get_source_display()
 
     def apply_json_paste(self):
         self.name = unwrap_json_string(self.name)

@@ -41,12 +41,13 @@ def import_initial(request):
     Returns (None, None) when there's nothing to import. Raises RecipeAPIError if the API call fails.
     """
     api_id = request.GET.get("import")
-    if request.method != "GET" or not api_id:
+    if not api_id:
         return None, None
 
-    data = get_recipe(api_id)
+    data = get_recipe(api_id)   # cached for a week, so the POST costs no extra API call
     recipe_initial, line_initial, warnings = to_form_initial(data)
-    for warning in warnings:
-        messages.warning(request, warning)
-    messages.info(request, f'Imported "{recipe_initial["name"]}". Review it, then press Save.')
+    if request.method == "GET":
+        for warning in warnings:
+            messages.warning(request, warning)
+        messages.info(request, f'Imported "{recipe_initial["name"]}". Review it, then press Save.')
     return recipe_initial, line_initial

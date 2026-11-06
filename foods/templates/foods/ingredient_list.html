@@ -35,14 +35,14 @@
     {% for ingredient in ingredients %}
       <tr data-flag-url="{% url 'foods:ingredient_flag_toggle' ingredient.pk %}"
           data-name="{{ ingredient.name|lower }}"
-          class="search-row {% for kind in ingredient.active_flags %}flag-{{ kind }} {% endfor %}">
+          class="search-row {% for flag_type in ingredient.active_flags %}flag-{{ flag_type }} {% endfor %}">
         <td>{{ ingredient.name }}</td>
         <!-- Auth required component -->
         {% if user.is_authenticated %}
         <td class="flag-cell">
-          {% for value, label in flag_kinds %}
+          {% for value, label in flag_types %}
             <label class="flag-toggle-label">
-              <input type="checkbox" class="flag-toggle" data-kind="{{ value }}"
+              <input type="checkbox" class="flag-toggle" data-flag_type="{{ value }}"
                     {% if value in ingredient.active_flags %}checked{% endif %}>
               {{ label }}
             </label>

@@ -178,4 +178,4 @@ def to_form_initial(data):
     return recipe_initial, lines, warnings
 
 def source_info(api_id):
-    return {"source": Recipe.Source.API, "source_name": SOURCE_NAME}
+    return {"source": Recipe.Source.FROM_API, "source_name": SOURCE_NAME, "source_ref": str(api_id)}

@@ -9,6 +9,9 @@ class RecipeIngredientInline(admin.TabularInline):
 @admin.register(Recipe)
 class RecipeAdmin(admin.ModelAdmin):
     inlines = [RecipeIngredientInline]
+    list_display = ["name", "source", "source_name", "created_by"]
+    list_filter = ["source", "created_by"]
+
 
 @admin.register(Ingredient)
 class IngredientAdmin(admin.ModelAdmin):
@@ -16,5 +19,5 @@ class IngredientAdmin(admin.ModelAdmin):
 
 @admin.register(IngredientFlag)
 class IngredientFlagAdmin(admin.ModelAdmin):
-    list_display = ["user", "ingredient", "kind", "created"]
-    list_filter = ["kind", "user"]
+    list_display = ["user", "ingredient", "flag_type", "created"]
+    list_filter = ["flag_type", "user"]

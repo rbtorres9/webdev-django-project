@@ -18,11 +18,16 @@ from django.contrib import admin
 from django.urls import path, include
 from django.views.generic import RedirectView
 
+from accounts import views as account_views
+
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('foods/', include('foods.urls')),
     path('', RedirectView.as_view(pattern_name='foods:recipe_list', permanent=False)),
     path('accounts/', include('accounts.urls')), # now uses the new 'accounts' app for user auth
+    path('user/<str:username>/', account_views.user_profile, name='user_profile'),
+    path('user/<str:username>/recipes/', account_views.user_recipes, name='user_recipes'),
+
     ]
 

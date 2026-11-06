@@ -64,7 +64,7 @@ def recipe_import_file(request):
             messages.info(request, "No recipes were selected.")
             return _import_page(request, entries)
 
-        saved, problems = save_entries(entries, overwrite=request.POST.get("overwrite") == "1")
+        saved, problems = save_entries(entries, request.user, overwrite=request.POST.get("overwrite") == "1")
         if problems:
             for problem in problems:
                 messages.error(request, problem)

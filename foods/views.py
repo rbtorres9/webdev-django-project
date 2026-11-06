@@ -10,7 +10,7 @@ from .forms import IngredientForm, RecipeForm, IngredientLineFormSet
 from .models import Ingredient, Recipe, IngredientFlag
 
 from .recipe_apis.recipeapi_io.api_views import import_initial
-from .recipe_apis.recipeapi_io.recipe_api import RecipeAPIError
+from .recipe_apis.recipeapi_io.recipe_api import RecipeAPIError, source_info
 
 # --- INGREDIENT ---
 
@@ -41,11 +41,11 @@ def ingredient_list(request):
         ))
     for ingredient in ingredients:
         # only this user's flags; logged-out users get none
-        ingredient.active_flags = {flag.kind for flag in getattr(ingredient, 'my_flags', [])}
+        ingredient.active_flags = {flag.flag_type for flag in getattr(ingredient, 'my_flags', [])}
     return render(request, 'foods/ingredient_list.html', {
         'ingredients': ingredients,
         'form': form,
-        'flag_kinds': IngredientFlag.Kind.choices,
+        'flag_types': IngredientFlag.Type.choices,
     })
 
 @require_POST
@@ -78,29 +78,31 @@ def ingredient_flag_toggle(request, pk):
         return JsonResponse({'error': 'Login required.'}, status=401)
 
     ingredient = get_object_or_404(Ingredient, pk=pk)
-    kind = request.POST.get('kind')
-    if kind not in IngredientFlag.Kind.values:
+    flag_type = request.POST.get('flag_type')
+    if flag_type not in IngredientFlag.Type.values:
         return JsonResponse({'error': 'Unknown flag type.'}, status=400)
 
     active = request.POST.get('active') == '1'
     if active:
-        IngredientFlag.objects.get_or_create(user=request.user, ingredient=ingredient, kind=kind)
+        IngredientFlag.objects.get_or_create(user=request.user, ingredient=ingredient, flag_type=flag_type)
     else:
-        IngredientFlag.objects.filter(user=request.user, ingredient=ingredient, kind=kind).delete()
+        IngredientFlag.objects.filter(user=request.user, ingredient=ingredient, flag_type=flag_type).delete()
 
-    return JsonResponse({'ingredient': ingredient.pk, 'kind': kind, 'active': active})
+    return JsonResponse({'ingredient': ingredient.pk, 'flag_type': flag_type, 'active': active})
 
 # --- RECIPE ---
 
 def recipe_list(request):
     recipes = Recipe.objects.all()
+    for recipe in recipes:
+        recipe.user_can_edit = recipe.can_edit(request.user)
     return render(request, 'foods/recipe_list.html', {
         'recipes': recipes,
     })
 
 
 def recipe_detail(request, pk):
-    recipe = get_object_or_404(Recipe, pk=pk)
+    recipe = get_object_or_404(Recipe.objects.select_related("created_by"), pk=pk)
     lines_qs = recipe.recipeingredient_set.select_related('ingredient')
     if request.user.is_authenticated:
         lines_qs = lines_qs.prefetch_related(Prefetch(
@@ -118,6 +120,7 @@ def recipe_detail(request, pk):
         'recipe': recipe,
         'lines': lines,
         'flagged': flagged,
+        'can_edit': recipe.can_edit(request.user),
     })
 
 # recipe_form.html
@@ -130,9 +133,12 @@ def recipe_create(request):
         return redirect("foods:recipe_import")
     form = RecipeForm(request.POST or None, initial=recipe_initial)
     lines = IngredientLineFormSet(request.POST or None, prefix="lines", initial=line_initial)
+
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
-        recipe = form.save_with_lines(lines)
-        messages.success(request, f'Added recipe "{recipe.name}".')
+        api_id = request.GET.get("import")
+        source = source_info(api_id) if api_id else None   # None → model default: manual
+        recipe = form.save_with_lines(lines, user=request.user, source=source)
+        messages.success(request, f'Added recipe "{recipe.name}".')        
         # if the recipe add came from importing from API, pull them back to the import from API page
         if request.GET.get("import"):
             return redirect("foods:recipe_import")
@@ -148,6 +154,10 @@ def recipe_create(request):
 @login_required
 def recipe_edit(request, pk):
     recipe = get_object_or_404(Recipe, pk=pk)
+    if not recipe.can_edit(request.user):
+        messages.error(request, "You can only edit recipes you added.")
+        return redirect("foods:recipe_detail", pk=pk)
+
     form = RecipeForm(request.POST or None, instance=recipe)
     initial = [
         {
@@ -159,7 +169,7 @@ def recipe_edit(request, pk):
     ]
     lines = IngredientLineFormSet(request.POST or None, prefix="lines", initial=initial)
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
-        recipe = form.save_with_lines(lines)
+        recipe = form.save_with_lines(lines, user=request.user)
         messages.success(request, f'Updated recipe "{recipe.name}".')
         return redirect("foods:recipe_detail", pk=recipe.pk)
     return render(request, "foods/recipe_form.html", {
@@ -173,6 +183,9 @@ def recipe_edit(request, pk):
 @login_required
 def recipe_delete(request, pk):
     recipe = get_object_or_404(Recipe, pk=pk)
+    if not recipe.can_edit(request.user):
+        messages.error(request, "You can only delete recipes you added.")
+        return redirect("foods:recipe_detail", pk=pk)
     name = recipe.name
     recipe.delete()
     messages.success(request, f'Deleted recipe "{name}".')

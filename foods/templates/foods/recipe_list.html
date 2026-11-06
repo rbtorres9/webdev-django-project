@@ -24,13 +24,14 @@
       <tr class="search-row" data-name="{{ recipe.name|lower }}">
         <td><a href="{% url 'foods:recipe_detail' recipe.pk %}">{{ recipe.name }}</a></td>
         <td>
-          <form method="post"
-                action="{% url 'foods:recipe_delete' recipe.pk %}"
-                onsubmit="return confirm('Delete {{ recipe.name|escapejs }}?');">
-            {% csrf_token %}
-            {% if user.is_authenticated %}
+          {% if recipe.user_can_edit %}
+            <form method="post"
+                  action="{% url 'foods:recipe_delete' recipe.pk %}"
+                  onsubmit="return confirm('Delete {{ recipe.name|escapejs }}?');">
+              {% csrf_token %}
               <button type="submit">Delete</button>
-            {% endif %}
+            </form>
+          {% endif %}
           </form>
         </td>
       </tr>

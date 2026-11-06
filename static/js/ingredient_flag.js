@@ -8,7 +8,7 @@ document.querySelectorAll(".flag-toggle").forEach((box) => {
     const wanted = box.checked;
 
     const body = new FormData();
-    body.append("kind", box.dataset.kind);
+    body.append("flag_type", box.dataset.flag_type);
     body.append("active", wanted ? "1" : "0");
 
     box.disabled = true;
@@ -21,7 +21,7 @@ document.querySelectorAll(".flag-toggle").forEach((box) => {
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
       const data = await res.json();
       box.checked = data.active;
-      row.classList.toggle(`flag-${data.kind}`, data.active);
+      row.classList.toggle(`flag-${data.flag_type}`, data.active);
     } catch (err) {
       box.checked = !wanted;
       console.error("Flag update failed:", err);
