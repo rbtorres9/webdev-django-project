@@ -3,6 +3,7 @@ from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
 from django.conf import settings
 from .utils import format_instruction_list, unwrap_json_string
+from .recipe_apis.models import RecipeOriginal
 
 
 
@@ -43,6 +44,7 @@ class IngredientFlag(models.Model):
         return f"{self.user}: {self.ingredient.name} ({self.get_flag_type_display()})"
 
 
+
 class Recipe(models.Model):
     name = models.CharField(max_length=150)
     description = models.TextField(blank=True)
@@ -60,7 +62,12 @@ class Recipe(models.Model):
     source = models.CharField(max_length=20, choices=Source.choices, default=Source.MANUAL)
     source_name = models.CharField(max_length=100, blank=True, default="")
     source_ref = models.CharField(max_length=50, blank=True, default="")
-
+    modified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="recipes_modified")
+                                    
+    # my_app Recipe then reference originals stored data
+    original = models.ForeignKey(RecipeOriginal, null=True, blank=True,
+                                 on_delete=models.SET_NULL, related_name="recipes")
 
     class Meta:
         ordering = ['name']
@@ -121,4 +128,5 @@ class RecipeIngredient(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["recipe", "ingredient"], name="unique_recipe_ingredient"),
         ]
+
 

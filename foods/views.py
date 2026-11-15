@@ -102,7 +102,7 @@ def recipe_list(request):
 
 
 def recipe_detail(request, pk):
-    recipe = get_object_or_404(Recipe.objects.select_related("created_by"), pk=pk)
+    recipe = get_object_or_404(Recipe.objects.select_related("created_by", "modified_by"), pk=pk)
     lines_qs = recipe.recipeingredient_set.select_related('ingredient')
     if request.user.is_authenticated:
         lines_qs = lines_qs.prefetch_related(Prefetch(
@@ -121,6 +121,16 @@ def recipe_detail(request, pk):
         'lines': lines,
         'flagged': flagged,
         'can_edit': recipe.can_edit(request.user),
+        'show_original': bool(recipe.original_data and recipe.modified_by_id), # only show original once something changed
+    })
+
+
+# separate page for the original API copy
+def recipe_original(request, pk):
+    recipe = get_object_or_404(Recipe, pk=pk, original_data__isnull=False)
+    return render(request, 'foods/recipe_original.html', {
+        'recipe': recipe,
+        'original': recipe.original_data,
     })
 
 # recipe_form.html
@@ -137,7 +147,7 @@ def recipe_create(request):
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
         api_id = request.GET.get("import")
         source = source_info(api_id) if api_id else None   # None → model default: manual
-        recipe = form.save_with_lines(lines, user=request.user, source=source)
+        recipe = form.save_with_lines(lines, user=request.user, source=source, keep_original=bool(api_id))
         messages.success(request, f'Added recipe "{recipe.name}".')        
         # if the recipe add came from importing from API, pull them back to the import from API page
         if request.GET.get("import"):
@@ -169,7 +179,7 @@ def recipe_edit(request, pk):
     ]
     lines = IngredientLineFormSet(request.POST or None, prefix="lines", initial=initial)
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
-        recipe = form.save_with_lines(lines, user=request.user)
+        recipe = form.save_with_lines(lines, user=request.user, track_changes=True)
         messages.success(request, f'Updated recipe "{recipe.name}".')
         return redirect("foods:recipe_detail", pk=recipe.pk)
     return render(request, "foods/recipe_form.html", {

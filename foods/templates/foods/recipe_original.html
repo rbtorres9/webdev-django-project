@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}{{ original.name }} (original){% endblock %}
+
+{% block content %}
+  <h1>{{ original.name }}</h1>
+  <p class="hint">
+    Original from {{ recipe.source_label }}{% if recipe.source_ref %} (#{{ recipe.source_ref }}){% endif %}
+    · <a href="{% url 'foods:recipe_detail' recipe.pk %}">View current version</a>
+  </p>
+
+  <p>{{ original.description }}</p>
+  <p>Serves {{ original.servings }}</p>
+
+  <h2>Ingredients</h2>
+  <ul>
+    {% for ing in original.ingredients %}
+      <li>{{ ing.quantity }} {{ ing.unit }} {{ ing.name }}</li>
+    {% empty %}
+      <li>None listed.</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Instructions</h2>
+  <pre>{{ original.instructions }}</pre>
+
+  <a href="{% url 'foods:recipe_list' %}">&larr; All recipes</a>
+{% endblock %}

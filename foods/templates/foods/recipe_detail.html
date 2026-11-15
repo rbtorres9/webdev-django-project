@@ -12,12 +12,23 @@
     <p><a href="{% url 'foods:recipe_edit' recipe.pk %}">Edit recipe</a></p>
   {% endif %}
   <p class="hint">
+  <!-- "Source: <source>" line -->
     Source: {{ recipe.source_label }}{% if recipe.source_ref %} (#{{ recipe.source_ref }}){% endif %}
     · Added by  
+  <!-- "Added by: <user>" line -->
     {% if recipe.created_by %}
       <a href="{% url 'user_profile' recipe.created_by.username %}">{{ recipe.created_by.username }}</a>
     {% else %}
       Unknown
+    {% endif %}
+  <!-- "Modified by: <user>" line -->
+    {% if recipe.modified_by %}
+      · Modified by
+      <a href="{% url 'user_profile' recipe.modified_by.username %}">{{ recipe.modified_by.username }}</a>
+    {% endif %}
+  <!-- View original link -->
+    {% if show_original %}
+      · <a href="{% url 'foods:recipe_original' recipe.pk %}">View original</a>
     {% endif %}
   </p>
 

@@ -1,10 +1,46 @@
-from decimal import Decimal
 from django import forms
 from django.db import transaction
 
 from .models import Ingredient, Recipe, RecipeIngredient
 
+from decimal import Decimal, InvalidOperation
+
 MAX_NAME = Ingredient._meta.get_field('name').max_length
+
+
+# HELPER: normalised snapshot for comparing/storing recipes
+
+# browsers send textarea line breaks as \r\n, but the API data uses \n. 
+# This converts them and trims trailing spaces, so an untouched instructions box still counts as equal.
+def _clean_text(value):
+    text = str(value or "").replace("\r\n", "\n")
+    return "\n".join(line.rstrip() for line in text.split("\n")).strip()
+
+#  Turn recipe fields + ingredient lines into a plain, JSON-safe dict
+def build_snapshot(recipe_data, line_data):
+    ingredients = []
+
+    for line in line_data or []:
+        if not line or line.get("DELETE"):
+            continue
+        try:
+            qty = format(Decimal(str(line.get("quantity"))).normalize(), "f")
+        except InvalidOperation:
+            qty = ""
+    
+        ingredients.append({
+            "name": " ".join(str(line.get("name") or "").split()),
+            "quantity": qty,
+            "unit": line.get("unit") or "",
+    })
+
+    return {
+        "name": " ".join(str(recipe_data.get("name") or "").split()),
+        "description": _clean_text(recipe_data.get("description")),
+        "instructions": _clean_text(recipe_data.get("instructions")),
+        "servings": int(recipe_data.get("servings") or 1),
+        "ingredients": ingredients,
+    }
 
 
 # Ingredient form section
@@ -54,7 +90,11 @@ class RecipeForm(forms.ModelForm):
         model = Recipe
         fields = ['name', 'description', 'instructions', 'servings']
 
-    def save_with_lines(self, lines, user=None, source=None):
+    def save_with_lines(self, lines, user=None, source=None, keep_original=False, track_changes=False):
+        # original/initial import data
+        before = build_snapshot(self.initial, lines.initial)
+        # how the data looks like when user press submit
+        after = build_snapshot(self.cleaned_data, lines.cleaned_data)
         with transaction.atomic():
             recipe = self.save(commit=False)
             if recipe.pk is None:            # brand-new recipe
@@ -62,7 +102,12 @@ class RecipeForm(forms.ModelForm):
             if source:                       # {"source": ..., "source_name": ..., "source_ref": ...}
                 for field, value in source.items():
                     setattr(recipe, field, value)
+            if keep_original:                # API import: always store the untouched copy
+                recipe.original_data = before
+            if (keep_original or track_changes) and before != after:
+                recipe.modified_by = user
             recipe.save()
+
             recipe.recipeingredient_set.all().delete()
 
             for data in lines.cleaned_data:
