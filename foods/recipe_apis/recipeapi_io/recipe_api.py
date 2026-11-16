@@ -7,10 +7,11 @@ from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.core.cache import cache
+from django.utils.text import slugify
 
 from ...utils import format_instruction_list
 
-from ...models import Recipe
+from ...models import Recipe, Unit
 
 BASE_URL = "https://recipeapi.io/api/v1"
 TIMEOUT = 10  # seconds
@@ -80,41 +81,49 @@ def _recipe_key(api_id):
     return f"recipeapiio:recipe:{api_id}"
 
 
-def get_recipe(api_id):
+def get_recipe(api_id, fresh=False):
     try:
         api_id = int(api_id)
     except (TypeError, ValueError):
         raise RecipeAPIError("That isn't a valid recipe id.")
     key = _recipe_key(api_id)
-    recipe = cache.get(key)
+    # fresh=True skips the cached copy and fetches from the API
+    recipe = None if fresh else cache.get(key)
     if recipe is None:
         recipe = _get(f"/recipes/{api_id}")["data"]
         cache.set(key, recipe, RECIPE_TTL)
     return recipe
 
 
-# api unit -> (our unit, multiply quantity by)
+# API units keep their own unit; unknown ones become new Count units
+# api unit spelling -> (our unit code, multiply quantity by)
 UNIT_MAP = {
     "g": ("g", 1), "gram": ("g", 1),
-    "kg": ("g", 1000), "kilogram": ("g", 1000),
+    "kg": ("kg", 1), "kilogram": ("kg", 1),
     "mg": ("g", Decimal("0.001")),
-    "oz": ("g", Decimal("28.35")), "ounce": ("g", Decimal("28.35")),
-    "lb": ("g", Decimal("453.592")), "pound": ("g", Decimal("453.592")),
-    "ml": ("ml", 1), "milliliter": ("ml", 1),
+    "oz": ("oz", 1), "ounce": ("oz", 1),
+    "lb": ("lb", 1), "pound": ("lb", 1),
+    "ml": ("ml", 1), "milliliter": ("ml", 1), "millilitre": ("ml", 1),
     "cl": ("ml", 10), "dl": ("ml", 100),
-    "l": ("ml", 1000), "liter": ("ml", 1000), "litre": ("ml", 1000),
-    "cup": ("ml", 240),
-    "fl oz": ("ml", Decimal("29.574")),
+    "l": ("l", 1), "liter": ("l", 1), "litre": ("l", 1),
+    "fl oz": ("fl_oz", 1),
+    "cup": ("cup", 1), "pint": ("pint", 1),
+    "qt": ("qt", 1), "quart": ("qt", 1),
+    "gal": ("gal", 1), "gallon": ("gal", 1),
     "tsp": ("tsp", 1), "teaspoon": ("tsp", 1),
     "tbsp": ("tbsp", 1), "tablespoon": ("tbsp", 1),
     "pinch": ("pinch", 1),
-    "piece": ("piece", 1), "whole": ("piece", 1), "clove": ("piece", 1),
-    "slice": ("piece", 1), "": ("piece", 1),
+    "piece": ("piece", 1), "whole": ("whole", 1), "clove": ("clove", 1),
+    "slice": ("slice", 1), "": ("piece", 1),
 }
+
+NEW_UNIT_NOTE = ('"{}" unrecognised by the system, but is automatically added in the entry below. '
+                 'Unit type is set to "Count". Changing it will save the Recipe as "custom"')
+
 
 
 def _normalize_unit(raw):
-    unit = (raw or "").strip().lower().rstrip(".")
+    unit = " ".join((raw or "").lower().split()).rstrip(".")
     if unit not in UNIT_MAP and unit.endswith("es") and unit[:-2] in UNIT_MAP:
         unit = unit[:-2]
     elif unit not in UNIT_MAP and unit.endswith("s") and unit[:-1] in UNIT_MAP:
@@ -122,27 +131,52 @@ def _normalize_unit(raw):
     return unit
 
 
-def convert_unit(quantity, raw_unit):
-    """Return (quantity_str, our_unit, warning_or_None)."""
+def _known_units():
+    """Unit table lookup: lowercase code or label -> code."""
+    known = {}
+    for code, label in Unit.objects.values_list("code", "label"):
+        known[code.lower()] = code
+        known[label.lower()] = code
+    return known
+
+
+def resolve_unit(raw_unit, known):
+    """Return (our_unit_code, factor, new_unit_label_or_None, warning_or_None)."""
     unit = _normalize_unit(raw_unit)
-    warning = None
     if unit in UNIT_MAP:
-        our_unit, factor = UNIT_MAP[unit]
-    else:
-        our_unit, factor = "piece", 1
-        warning = f'unknown unit "{raw_unit}", set to piece. Please check it.'
+        #  mapped code that isn't stored yet becomes a new Count unit
+        code, factor = UNIT_MAP[unit]
+        if code in known.values():
+            return code, factor, None, None
+        return code, factor, code, NEW_UNIT_NOTE.format(code)
+    for candidate in (unit, unit[:-1], unit[:-2]):        # "packets" -> "packet"
+        if candidate and candidate in known:
+            return known[candidate], 1, None, None
+    label = unit[:16]
+    code = slugify(label).replace("-", "_")
+    if code:
+        return code, 1, label, NEW_UNIT_NOTE.format(label)
+    # nothing usable to name a unit with (e.g. only symbols)
+    return "piece", 1, None, f'unknown unit "{raw_unit}", set to piece. Please check it.'
+
+
+def convert_unit(quantity, raw_unit, known):
+    """Return (quantity_str, our_unit, warnings, new_unit_label_or_None)."""
+    our_unit, factor, new_unit, warning = resolve_unit(raw_unit, known)
+    warnings = [warning] if warning else []
 
     try:
         qty = Decimal(str(quantity))
     except (InvalidOperation, TypeError, ValueError):
         qty = None
     if qty is None or qty <= 0:
-        return "", our_unit, "no amount given. Please fill one in."
+        warnings.append("no amount given. Please fill one in.")
+        return "", our_unit, warnings, new_unit
 
     qty = (qty * Decimal(factor)).quantize(Decimal("0.001"))
     if qty <= 0:
         qty = Decimal("0.001")
-    return format(qty.normalize(), "f"), our_unit, warning
+    return format(qty.normalize(), "f"), our_unit, warnings, new_unit
 
 
 def _instructions_text(raw):
@@ -161,6 +195,7 @@ def to_form_initial(data):
     }
 
     lines, warnings, seen = [], [], set()
+    known = _known_units()
     for item in data.get("ingredients") or []:
         name = " ".join((item.get("name") or "").split())
         if not name:
@@ -170,12 +205,15 @@ def to_form_initial(data):
             continue
         seen.add(name.lower())
 
-        quantity, unit, warning = convert_unit(item.get("quantity"), item.get("unit"))
-        if warning:
-            warnings.append(f"{name}: {warning}")
-        lines.append({"name": name, "quantity": quantity, "unit": unit})
+        quantity, unit, unit_warnings, new_unit = convert_unit(item.get("quantity"), item.get("unit"), known)
+        warnings += [f"{name}: {w}" for w in unit_warnings]
+        line = {"name": name, "quantity": quantity, "unit": unit, "optional": bool(item.get("optional"))}
+        if new_unit:
+            line["new_unit"] = new_unit      # label for a unit that isn't stored yet
+        lines.append(line)
+
 
     return recipe_initial, lines, warnings
 
 def source_info(api_id):
-    return {"source": Recipe.Source.FROM_API, "source_name": SOURCE_NAME, "source_ref": str(api_id)}
+    return {"source": Recipe.Source.FROM_API, "source_name": SOURCE_NAME}

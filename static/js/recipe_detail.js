@@ -1,49 +1,7 @@
-// ===== Unit definitions =====
-
-// 1 US teaspoon in mL
-const TSP = 4.92892;
-
-// Every unit the dropdowns can show.
-// key   = value stored in the database / used in <option value>
-// label = text shown to the user
-// dim   = "mass" or "volume", which decides which dropdown list a row gets
-// base  = how many grams (mass) or mL (volume) one of this unit equals
-const UNITS = {
-  // mass: base unit is grams
-  g:       { label: "g",       dim: "mass",   base: 1 },
-  kg:      { label: "kg",      dim: "mass",   base: 1000 },
-  oz:      { label: "oz",      dim: "mass",   base: 28.3495 },
-  lb:      { label: "lb",      dim: "mass",   base: 453.592 },
-  // volume: base unit is millilitres
-  tsp:     { label: "tsp",     dim: "volume", base: TSP },
-  tbsp:    { label: "tbsp",    dim: "volume", base: TSP * 3 },
-  ml:      { label: "mL",      dim: "volume", base: 1 },
-  l:       { label: "L",       dim: "volume", base: 1000 },
-  fl_oz:   { label: "fl oz",   dim: "volume", base: 29.5735 },
-  cup:     { label: "cup",     dim: "volume", base: 236.588 },
-  pint:    { label: "pint",    dim: "volume", base: 473.176 },
-  qt:      { label: "qt",      dim: "volume", base: 946.353 },
-  gal:     { label: "gal",     dim: "volume", base: 3785.41 },
-};
-
-// What each system offers.
-// options = dropdown contents, in display order
-// auto    = units that may be picked automatically, smallest to largest
-const SYSTEMS = {
-  metric: {
-    mass:   { options: ["g", "kg"], auto: ["g", "kg"] },
-    volume: { options: ["tsp", "tbsp", "ml", "l"],
-              auto:    ["ml", "l"] },
-  },
-  us: {
-    mass:   { options: ["oz", "lb"], auto: ["oz", "lb"] },
-    volume: { options: ["tsp", "tbsp", "fl_oz", "cup", "pint", "qt", "gal"],
-              auto:    ["tsp", "tbsp", "cup"] },
-  },
-};
 
 
-// ===== Saved preferences (per recipe, in localStorage) =====
+
+// --- SAVED PREFERENCES ---
 
 const ingredientList = document.getElementById("ingredient-list");
 const STORAGE_KEY = `recipe-units-${ingredientList.dataset.recipe}`;
@@ -73,7 +31,7 @@ function clearPrefs() {
 }
 
 
-// ===== State =====
+// --- STATE ---
 
 const checkedRadio = document.querySelector('input[name="units"]:checked');
 let prefs = loadPrefs() || freshPrefs(checkedRadio.value);
@@ -96,7 +54,7 @@ let factor = (readServes() ?? originalServings) / originalServings;
 document.querySelector(`input[name="units"][value="${system}"]`).checked = true;
 
 
-// ===== Helpers =====
+// --- HELPERS ---
 
 // Round to 2 decimals and drop trailing zeros: 8.80 -> "8.8", 2.00 -> "2"
 function formatQty(n) {
@@ -118,7 +76,7 @@ function bestUnit(amount, candidates) {
 }
 
 
-// ===== Rows =====
+// --- ROWS ---
 
 // Replace the unit <span> with an empty <select> (skips units not in UNITS, e.g. "piece", "pinch")
 function setupRow(li) {
@@ -162,7 +120,7 @@ function updateQty(li) {
 }
 
 
-// ===== Wiring =====
+// --- WIRING ---
 
 const rows = ingredientList.querySelectorAll("li[data-qty]");
 

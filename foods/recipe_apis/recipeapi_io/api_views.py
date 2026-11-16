@@ -2,8 +2,10 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
-from ...models import Recipe
-from .recipe_api import RecipeAPIError, search_recipes, get_recipe, to_form_initial
+from ...models import Recipe, Unit
+from ..api_models import RecipeOriginal
+from ..local_api import search_recipes, get_recipe
+from .recipe_api import RecipeAPIError, to_form_initial, SOURCE_NAME
 
 
 @login_required
@@ -16,17 +18,16 @@ def recipe_import(request):
 
     results, meta = [], {}
     if q:
-        try:
-            payload = search_recipes(q, page)
-        except RecipeAPIError as e:
-            messages.error(request, str(e))
-        else:
-            results = payload.get("data", [])
-            meta = payload.get("meta", {})
+        payload = search_recipes(q, page)
+        results, meta = payload["data"], payload["meta"]
+        if payload["error"]:
+            messages.error(request, payload["error"])
 
-    saved = {name.lower() for name in Recipe.objects.values_list("name", flat=True)}
+    listed = set(RecipeOriginal.objects.filter(
+        source_name=SOURCE_NAME, listed_at__isnull=False,
+    ).values_list("source_ref", flat=True))
     for r in results:
-        r["already_saved"] = (r.get("name") or "").strip().lower() in saved
+        r["already_saved"] = str(r.get("id")) in listed
 
     return render(request, "foods/recipe_import.html", {
         "q": q,
@@ -46,6 +47,14 @@ def import_initial(request):
 
     data = get_recipe(api_id)   # cached for a week, so the POST costs no extra API call
     recipe_initial, line_initial, warnings = to_form_initial(data)
+    # store unknown API units right away, as Count
+    for line in line_initial:
+        if line.get("new_unit"):
+            Unit.objects.get_or_create(
+                code=line["unit"],
+                defaults={"label": line["new_unit"], "dim": Unit.COUNT, "created_by": request.user},
+            )
+            
     if request.method == "GET":
         for warning in warnings:
             messages.warning(request, warning)

@@ -2,14 +2,18 @@
 {% load static %}
 {% block title %}{% if recipe %}Edit recipe{% else %}Add recipe{% endif %}{% endblock %}
 {% block scripts %}
+  <script src="{% static 'js/units.js' %}" defer></script>
   <script src="{% static 'js/recipe_form.js' %}" defer></script>
 {% endblock %}
 {% block content %}
-  <h1>{% if recipe %}Edit recipe{% else %}Add recipe{% endif %}</h1>
-   <p>
-    <a href="{% url 'foods:recipe_import' %}">Import from API</a>
-    · <a href="{% url 'foods:recipe_import_file' %}">Import from file</a>
-  </p>
+  {% if recipe %}
+    <h1>Edit recipe</h1>
+  {% else %}
+    <div class="in-line">
+      <h1>Add recipe</h1>
+      · <a href="{% url 'foods:recipe_import' %}">Import from API</a>
+    </div>
+  {% endif %}
   <form method="post" id="recipe-form">
     {% csrf_token %}
     {{ form.non_field_errors }}
@@ -45,14 +49,16 @@
 
       <table id="ingredient-lines">
         <thead>
-          <tr><th>Ingredient</th><th>Quantity</th><th>Unit</th><th>Remove</th></tr>
+          <tr><th>Ingredient</th><th>Quantity</th><th>Unit type</th><th>Unit</th><th>Optional</th><th>Remove</th></tr>
         </thead>
         <tbody>
           {% for line in lines %}
             <tr class="line-row">
               <td>{{ line.name.errors }}{{ line.name }} <span class="hint new-flag"></span></td>              
               <td>{{ line.quantity.errors }}{{ line.quantity }}</td>
+              <td><select class="unit-type" aria-label="Unit type"></select></td>
               <td>{{ line.unit.errors }}{{ line.unit }}</td>
+              <td>{{ line.optional }}</td>
               <td>{{ line.DELETE }}</td>
             </tr>
           {% endfor %}
@@ -62,11 +68,28 @@
       <button type="button" id="add-line">+ Add ingredient</button>
       <span id="line-msg" class="hint"></span>
 
+      {{ unit_data|json_script:"unit-data" }}
+      <details id="unit-add" data-url="{% url 'foods:unit_add' %}">
+        <summary>Unit missing? Add one</summary>
+        <label>Name <input type="text" id="new-unit-label" maxlength="16"></label>
+        <label>Type <select id="new-unit-dim"></select></label>
+        <span id="new-unit-convert">
+          <label>1 unit = <input type="number" id="new-unit-base" step="any" min="0">
+            <span id="new-unit-base-unit">g</span></label>
+          <label><input type="checkbox" id="new-unit-metric"> Metric</label>
+          <label><input type="checkbox" id="new-unit-us"> US</label>
+        </span>
+        <button type="button" id="new-unit-save">Add unit</button>
+        <span id="new-unit-msg" class="hint"></span>
+      </details>
+
       <template id="line-template">
         <tr class="line-row">
           <td>{{ lines.empty_form.name }} <span class="hint new-flag"></span></td>
           <td>{{ lines.empty_form.quantity }}</td>
+          <td><select class="unit-type" aria-label="Unit type"></select></td>
           <td>{{ lines.empty_form.unit }}</td>
+          <td>{{ lines.empty_form.optional }}</td>
           <td><button type="button" class="undo">Undo</button></td>
         </tr>
       </template>

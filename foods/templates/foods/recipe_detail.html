@@ -2,7 +2,8 @@
 {% load static %}
 {% block title %}{{ recipe.name }}{% endblock %}
 {% block scripts %}
-  <script src="{% static 'js/recipe_detail.js' %}"> </script>
+  <script src="{% static 'js/units.js' %}" defer> </script>
+  <script src="{% static 'js/recipe_detail.js' %}" defer> </script>
 {% endblock %}
 
 
@@ -13,7 +14,7 @@
   {% endif %}
   <p class="hint">
   <!-- "Source: <source>" line -->
-    Source: {{ recipe.source_label }}{% if recipe.source_ref %} (#{{ recipe.source_ref }}){% endif %}
+    Source: {{ recipe.source_label }}
     · Added by  
   <!-- "Added by: <user>" line -->
     {% if recipe.created_by %}
@@ -28,14 +29,15 @@
     {% endif %}
   <!-- View original link -->
     {% if show_original %}
-      · <a href="{% url 'foods:recipe_original' recipe.pk %}">View original</a>
+      · <a href="{% url 'foods:recipe_original' recipe.original_id %}">View original</a>
     {% endif %}
   </p>
 
+  <h2>Description</h2>
   <p>{{ recipe.description }}</p>
 
   <p>
-    <label for="serves">Serves</label>
+    <label for="serves"><strong>Serves</strong></label>
     <input type="number" id="serves" min="0.1" step="any"
            value="{{ recipe.servings }}" data-servings="{{ recipe.servings }}">
   </p>
@@ -57,13 +59,15 @@
     <label><input type="radio" name="units" value="us"> US</label>
   </fieldset>
   <button type="button" id="reset-units">Reset to original</button>
+  {{ unit_data|json_script:"unit-data" }}
   <ul id="ingredient-list" data-recipe="{{ recipe.pk }}">
     {% for line in lines %}
-      <li data-line="{{ line.pk }}" data-qty="{{ line.display_quantity }}" data-unit="{{ line.unit }}"
+      <li data-line="{{ line.pk }}" data-qty="{{ line.display_quantity }}" data-unit="{{ line.unit_id }}"
           {% if line.ingredient_flags %}class="is-flagged"{% endif %}>
         <span class="qty">{{ line.display_quantity }}</span>
-        <span class="unit">{{ line.unit }}</span>
+        <span class="unit">{{ line.unit.label }}</span>
         {{ line.ingredient.name }}
+        {% if line.optional %}<span class="hint">(optional)</span>{% endif %}
         {% for flag in line.ingredient_flags %}
           <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>
         {% endfor %}

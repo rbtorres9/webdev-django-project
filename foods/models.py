@@ -3,7 +3,7 @@ from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
 from django.conf import settings
 from .utils import format_instruction_list, unwrap_json_string
-from .recipe_apis.models import RecipeOriginal
+from .recipe_apis.api_models import RecipeOriginal
 
 
 
@@ -61,7 +61,6 @@ class Recipe(models.Model):
 
     source = models.CharField(max_length=20, choices=Source.choices, default=Source.MANUAL)
     source_name = models.CharField(max_length=100, blank=True, default="")
-    source_ref = models.CharField(max_length=50, blank=True, default="")
     modified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="recipes_modified")
                                     
@@ -107,17 +106,59 @@ class Recipe(models.Model):
         self.apply_json_paste()
         super().save(*args, **kwargs)
 
+
+class Unit(models.Model):
+    MASS, VOLUME, COUNT = "mass", "volume", "count"
+    DIM_CHOICES = [(MASS, "Mass"), (VOLUME, "Volume"), (COUNT, "Count")]
+
+    code = models.CharField(max_length=16, primary_key=True)    # stored on RecipeIngredient: "g", "fl_oz"
+    label = models.CharField(max_length=16)                     # shown to users: "g", "fl oz"
+    dim = models.CharField(max_length=6, choices=DIM_CHOICES)
+    base = models.FloatField(null=True, blank=True,
+                             help_text="Grams (mass) or mL (volume) in one of this unit. Empty for count.")
+    in_metric = models.BooleanField(default=False)              # listed in the Metric dropdown
+    in_us = models.BooleanField(default=False)                  # listed in the US dropdown
+    auto_metric = models.BooleanField(default=False)            # may be auto-picked in Metric
+    auto_us = models.BooleanField(default=False)                # may be auto-picked in US
+    order = models.PositiveSmallIntegerField(default=100)       # dropdown order within its type
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["dim", "order", "code"]
+        constraints = [
+            models.UniqueConstraint(Lower("label"), name="unique_unit_label"),
+        ]
+
+    def __str__(self):
+        return self.label
+
+    def clean(self):
+        super().clean()
+        if self.dim == self.COUNT:
+            # count units can't convert, so they never sit in a system
+            self.base = None
+            self.in_metric = self.in_us = self.auto_metric = self.auto_us = False
+        elif not self.base or self.base <= 0:
+            raise ValidationError({"base": "Mass and volume units need an amount above 0."})
+
+    def as_dict(self):
+        return {
+            "code": self.code, "label": self.label, "dim": self.dim, "base": self.base,
+            "in_metric": self.in_metric, "in_us": self.in_us,
+            "auto_metric": self.auto_metric, "auto_us": self.auto_us,
+        }
+
+
 class RecipeIngredient(models.Model):
     recipe = models.ForeignKey("Recipe", on_delete=models.CASCADE)
     ingredient = models.ForeignKey("Ingredient", on_delete=models.PROTECT)
     quantity = models.DecimalField(max_digits=8, decimal_places=3)
 
-    UNIT_CHOICES = [
-        ("g", "g"),("ml", "ml"), ("tsp", "tsp"), ("tbsp", "tbsp"),
-    ("piece", "piece"), ("pinch", "pinch"),
-    ]
-    unit = models.CharField(max_length=8, choices=UNIT_CHOICES)
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, db_column="unit")
     preparation = models.CharField(max_length=50, blank=True)
+
+    optional = models.BooleanField(default=False)
 
     @property
     def display_quantity(self):

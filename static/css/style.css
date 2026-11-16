@@ -57,3 +57,11 @@ th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--borde
 }
 .search-status span { color: #666; }
 
+
+/* in-line div */
+.in-line {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.25rem;
+}

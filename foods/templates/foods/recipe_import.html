@@ -12,11 +12,12 @@
     <table>
       {% for r in results %}
         <tr>
-          <td>{{ r.name }}</td>
+          <td>{{ r.name }}{% if r.local %} <span class="hint">saved locally</span>{% endif %}</td>
           <td>serves {{ r.servings }}</td>
           <td>
             {% if r.already_saved %}
-              <span class="hint">already in your recipes</span>
+              <span class="hint">in your list</span> ·
+              <a href="{% url 'foods:recipe_create' %}?import={{ r.id }}">Customize</a>
             {% else %}
               <a href="{% url 'foods:recipe_create' %}?import={{ r.id }}">Import</a>
             {% endif %}

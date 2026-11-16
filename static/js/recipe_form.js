@@ -13,6 +13,33 @@
   const norm = s => s.trim().replace(/\s+/g, ' ');
   const known = new Set([...datalist.options].map(o => o.value.toLowerCase()));
 
+  const FORM_UNITS = { ...UNITS, ...COUNT_UNITS };
+
+  // Refill a row's unit dropdown with only the units of its selected type
+  function fillUnits(row) {
+    const type = row.querySelector('select.unit-type').value;
+    const unit = row.querySelector('select[name$="-unit"]');
+    const current = unit.value;
+    const keys = Object.keys(FORM_UNITS).filter(k => FORM_UNITS[k].dim === type);
+    unit.replaceChildren(
+      new Option('---', ''),
+      ...keys.map(k => new Option(FORM_UNITS[k].label, k))
+    );
+    unit.value = keys.includes(current) ? current : '';
+  }
+
+  // Fill a row's unit type dropdown and pre-select it from the row's current unit
+  function setupRow(row) {
+    const type = row.querySelector('select.unit-type');
+    const unit = row.querySelector('select[name$="-unit"]');
+    type.replaceChildren(
+      new Option('---', ''),
+      ...Object.entries(UNIT_TYPES).map(([value, label]) => new Option(label, value))
+    );
+    type.value = FORM_UNITS[unit.value]?.dim || '';
+    fillUnits(row);
+  }
+
   function nameInputs() {
     return [...tbody.querySelectorAll('input[name$="-name"]')];
   }
@@ -38,6 +65,7 @@
     const html = tpl.innerHTML.replace(/__prefix__/g, index);
     tbody.insertAdjacentHTML('beforeend', html);
     total.value = index + 1;
+    setupRow(tbody.lastElementChild);  
     tbody.lastElementChild.querySelector('input[name$="-name"]').focus();
   }
 
@@ -60,6 +88,76 @@
       refresh();
     }
   });
+
+  // changing the type refilters that row's units
+  tbody.addEventListener('change', e => {
+    if (e.target.matches('select.unit-type')) fillUnits(e.target.closest('tr'));
+  });
+
+  // save a new unit
+  // add a unit without leaving the form
+  const unitBox = document.getElementById('unit-add');
+  if (unitBox) {
+    const $ = id => document.getElementById(id);
+    const label = $('new-unit-label'), dim = $('new-unit-dim'), base = $('new-unit-base');
+    const metric = $('new-unit-metric'), us = $('new-unit-us'), unitMsg = $('new-unit-msg');
+    const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+    dim.replaceChildren(...Object.entries(UNIT_TYPES).map(([v, l]) => new Option(l, v)));
+
+    // Count units have no conversion: hide amount + systems; show g or mL for the others
+    function syncDim() {
+      $('new-unit-convert').hidden = dim.value === 'count';
+      $('new-unit-base-unit').textContent = dim.value === 'mass' ? 'g' : 'mL';
+    }
+    dim.addEventListener('change', syncDim);
+    syncDim();
+
+    async function saveUnit() {
+      const body = new FormData();
+      body.append('label', label.value);
+      body.append('dim', dim.value);
+      if (dim.value !== 'count') {
+        body.append('base', base.value);
+        if (metric.checked) body.append('in_metric', 'on');
+        if (us.checked) body.append('in_us', 'on');
+      }
+      unitMsg.textContent = 'Saving…';
+      let res, data;
+      try {
+        res = await fetch(unitBox.dataset.url, { method: 'POST', headers: { 'X-CSRFToken': csrf }, body });
+        data = await res.json();
+      } catch {
+        unitMsg.textContent = 'Could not reach the server.';
+        return;
+      }
+      if (!res.ok) {
+        const errors = data.errors
+          ? Object.values(data.errors).flat().map(e => e.message)
+          : [data.error || 'Could not add the unit.'];
+        unitMsg.textContent = errors.join(' ');
+        return;
+      }
+      const u = data.unit;
+      FORM_UNITS[u.code] = { label: u.label, dim: u.dim };
+      tbody.querySelectorAll('tr.line-row').forEach(fillUnits);
+      label.value = '';
+      base.value = '';
+      unitMsg.textContent = `Added "${u.label}".`;
+    }
+
+    $('new-unit-save').addEventListener('click', saveUnit);
+    // Enter inside the panel adds the unit instead of submitting the recipe
+    unitBox.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.matches('input')) {
+        e.preventDefault();
+        saveUnit();
+      }
+    });
+  }
+
+
+  tbody.querySelectorAll('tr.line-row').forEach(setupRow);
 
   refresh();
 })();

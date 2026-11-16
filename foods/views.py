@@ -6,11 +6,34 @@ from django.contrib.auth.views import redirect_to_login
 from django.db.models import ProtectedError, Prefetch
 from django.http import JsonResponse
 
-from .forms import IngredientForm, RecipeForm, IngredientLineFormSet
-from .models import Ingredient, Recipe, IngredientFlag
+from .forms import IngredientForm, RecipeForm, IngredientLineFormSet, UnitForm
+from .models import Ingredient, Recipe, IngredientFlag, Unit
+
+from .recipe_apis.api_models import RecipeOriginal
 
 from .recipe_apis.recipeapi_io.api_views import import_initial
-from .recipe_apis.recipeapi_io.recipe_api import RecipeAPIError, source_info
+from .recipe_apis.recipeapi_io.recipe_api import RecipeAPIError, source_info, to_form_initial
+
+from .recipe_apis.local_api import get_original, refresh_original
+
+
+# --- UNITS ---
+def _unit_data():
+    return [u.as_dict() for u in Unit.objects.all()]
+
+
+@require_POST
+def unit_add(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Login required.'}, status=401)
+    form = UnitForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse({'errors': form.errors.get_json_data()}, status=400)
+    unit = form.save(commit=False)
+    unit.created_by = request.user
+    unit.save()
+    return JsonResponse({'unit': unit.as_dict()}, status=201)
+
 
 # --- INGREDIENT ---
 
@@ -93,17 +116,23 @@ def ingredient_flag_toggle(request, pk):
 # --- RECIPE ---
 
 def recipe_list(request):
-    recipes = Recipe.objects.all()
-    for recipe in recipes:
+    entries = []
+    for recipe in Recipe.objects.all():
+        recipe.kind = "custom"
         recipe.user_can_edit = recipe.can_edit(request.user)
+        entries.append(recipe)
+    for original in RecipeOriginal.objects.filter(listed_at__isnull=False):
+        original.kind = "original"
+        entries.append(original)
+    entries.sort(key=lambda e: e.name.lower())
     return render(request, 'foods/recipe_list.html', {
-        'recipes': recipes,
+        'recipes': entries,
     })
 
 
 def recipe_detail(request, pk):
-    recipe = get_object_or_404(Recipe.objects.select_related("created_by", "modified_by"), pk=pk)
-    lines_qs = recipe.recipeingredient_set.select_related('ingredient')
+    recipe = get_object_or_404(Recipe.objects.select_related("created_by", "modified_by", "original"), pk=pk)
+    lines_qs = recipe.recipeingredient_set.select_related('ingredient', 'unit')
     if request.user.is_authenticated:
         lines_qs = lines_qs.prefetch_related(Prefetch(
             'ingredient__flags',
@@ -121,16 +150,20 @@ def recipe_detail(request, pk):
         'lines': lines,
         'flagged': flagged,
         'can_edit': recipe.can_edit(request.user),
-        'show_original': bool(recipe.original_data and recipe.modified_by_id), # only show original once something changed
+        'show_original': bool(recipe.original_id and recipe.modified_by_id), # only show original once something changed
+        'unit_data': _unit_data(),
     })
 
 
 # separate page for the original API copy
 def recipe_original(request, pk):
-    recipe = get_object_or_404(Recipe, pk=pk, original_data__isnull=False)
+    original = get_object_or_404(RecipeOriginal, pk=pk)
+    recipe_data, lines, _ = to_form_initial(original.data)
     return render(request, 'foods/recipe_original.html', {
-        'recipe': recipe,
-        'original': recipe.original_data,
+        'original': original,
+        'recipe_data': recipe_data,
+        'lines': lines,
+        'recipes': original.recipes.all(),
     })
 
 # recipe_form.html
@@ -141,23 +174,40 @@ def recipe_create(request):
     except RecipeAPIError as e:
         messages.error(request, str(e))
         return redirect("foods:recipe_import")
-    form = RecipeForm(request.POST or None, initial=recipe_initial)
-    lines = IngredientLineFormSet(request.POST or None, prefix="lines", initial=line_initial)
+
+    # build lines first, pass it in, handle unchanged imports
+    lines = IngredientLineFormSet(request.POST or None, prefix="lines",
+                                  initial=line_initial)
+    form = RecipeForm(request.POST or None, initial=recipe_initial,
+                      import_lines=lines if recipe_initial else None)
 
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
         api_id = request.GET.get("import")
-        source = source_info(api_id) if api_id else None   # None → model default: manual
-        recipe = form.save_with_lines(lines, user=request.user, source=source, keep_original=bool(api_id))
-        messages.success(request, f'Added recipe "{recipe.name}".')        
-        # if the recipe add came from importing from API, pull them back to the import from API page
-        if request.GET.get("import"):
-            return redirect("foods:recipe_import")
-        # else, pull them back to the recipe list
-        return redirect("foods:recipe_list")
+        # unchanged import -> list the original, no Recipe row
+        if api_id and form.is_unchanged:
+            original = get_original(api_id)       # stored by import_initial() -> get_recipe() above
+            if original.listed_at:
+                messages.info(request, f'"{original.name}" is already in the recipe list.')
+            else:
+                original.list_for(request.user)
+                messages.success(request, f'Added original "{original.name}".')
+                return redirect("foods:recipe_import")
+        else:
+            source = source_info(api_id) if api_id else None   # None -> model default: manual
+            # pass the stored RecipeOriginal
+            original = get_original(api_id) if api_id else None
+            recipe = form.save_with_lines(lines, user=request.user, source=source, original=original)
+            messages.success(request, f'Added recipe "{recipe.name}".')        
+            # if the recipe add came from importing from API, pull them back to the import from API page
+            if request.GET.get("import"):
+                return redirect("foods:recipe_import")
+            # else, pull them back to the recipe list
+            return redirect("foods:recipe_list")
     return render(request, "foods/recipe_form.html", {
         "form": form,
         "lines": lines,
         "all_ingredients": Ingredient.objects.order_by("name"),
+        "unit_data": _unit_data(),
     })
 
 
@@ -173,7 +223,8 @@ def recipe_edit(request, pk):
         {
             "name": line.ingredient.name,
             "quantity": line.display_quantity,
-            "unit": line.unit,
+            "unit": line.unit_id,
+            "optional": line.optional,
         }
         for line in recipe.recipeingredient_set.select_related("ingredient")
     ]
@@ -187,6 +238,7 @@ def recipe_edit(request, pk):
         "lines": lines,
         "all_ingredients": Ingredient.objects.order_by("name"),
         "recipe": recipe,
+        "unit_data": _unit_data(),
     })
 
 @require_POST
@@ -201,3 +253,17 @@ def recipe_delete(request, pk):
     messages.success(request, f'Deleted recipe "{name}".')
     return redirect('foods:recipe_list')
 
+
+@login_required
+def original_refresh(request, pk):
+    original = get_object_or_404(RecipeOriginal, pk=pk)
+    try:
+        updated = refresh_original(original)
+    except RecipeAPIError as e:
+        messages.error(request, str(e))
+    else:
+        if updated:
+            messages.success(request, f'Updated "{original.name}" from {original.source_name}.')
+        else:
+            messages.info(request, "Already up to date.")
+    return redirect("foods:recipe_original", pk=pk)

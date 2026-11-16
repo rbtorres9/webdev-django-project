@@ -22,17 +22,22 @@
   <table>
     {% for recipe in recipes %}
       <tr class="search-row" data-name="{{ recipe.name|lower }}">
-        <td><a href="{% url 'foods:recipe_detail' recipe.pk %}">{{ recipe.name }}</a></td>
         <td>
-          {% if recipe.user_can_edit %}
-            <form method="post"
-                  action="{% url 'foods:recipe_delete' recipe.pk %}"
+          {% if recipe.kind == "original" %}
+            <a href="{% url 'foods:recipe_original' recipe.pk %}">{{ recipe.name }}</a>
+          {% else %}
+            <a href="{% url 'foods:recipe_detail' recipe.pk %}">{{ recipe.name }}</a>
+          {% endif %}
+          <span class="hint">{{ recipe.kind }}</span>
+        </td>
+        <td>
+          {% if recipe.kind == "custom" and recipe.user_can_edit %}
+            <form method="post" action="{% url 'foods:recipe_delete' recipe.pk %}"
                   onsubmit="return confirm('Delete {{ recipe.name|escapejs }}?');">
               {% csrf_token %}
               <button type="submit">Delete</button>
             </form>
           {% endif %}
-          </form>
         </td>
       </tr>
     {% empty %}

@@ -1,7 +1,8 @@
 from django import forms
 from django.db import transaction
+from django.utils.text import slugify
 
-from .models import Ingredient, Recipe, RecipeIngredient
+from .models import Ingredient, Recipe, RecipeIngredient, Unit
 
 from decimal import Decimal, InvalidOperation
 
@@ -31,7 +32,8 @@ def build_snapshot(recipe_data, line_data):
         ingredients.append({
             "name": " ".join(str(line.get("name") or "").split()),
             "quantity": qty,
-            "unit": line.get("unit") or "",
+            "unit": getattr(line.get("unit"), "pk", line.get("unit")) or "",
+            "optional": bool(line.get("optional")),
     })
 
     return {
@@ -50,8 +52,13 @@ class IngredientLineForm(forms.Form):
         widget=forms.TextInput(attrs={"list": "ingredient-names", "autocomplete": "off"}),
     )
     quantity = forms.DecimalField(max_digits=8, decimal_places=3, min_value=Decimal("0.001"))
-    unit = forms.ChoiceField(choices=[("", "---")] + RecipeIngredient.UNIT_CHOICES)
+    unit = forms.ChoiceField()
+    optional = forms.BooleanField(required=False)
 
+    def __init__(self, *args, unit_choices=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["unit"].choices = unit_choices
+        
     def clean_name(self):
         return " ".join(self.cleaned_data["name"].split())
 
@@ -59,6 +66,8 @@ class IngredientLineForm(forms.Form):
 class BaseIngredientLineFormSet(forms.BaseFormSet):
     # if the recipe has already fielded ingredient list, do not generate any empty textfields
     def __init__(self, *args, **kwargs):
+        choices = [("", "---")] + [(u.code, u.label) for u in Unit.objects.all()]
+        kwargs.setdefault("form_kwargs", {})["unit_choices"] = choices
         super().__init__(*args, **kwargs)
         if self.initial:
             self.extra = 0
@@ -85,12 +94,13 @@ IngredientLineFormSet = forms.formset_factory(
     can_delete=True,
 )
 
+
 class RecipeForm(forms.ModelForm):
     class Meta:
         model = Recipe
         fields = ['name', 'description', 'instructions', 'servings']
 
-    def save_with_lines(self, lines, user=None, source=None, keep_original=False, track_changes=False):
+    def save_with_lines(self, lines, user=None, source=None, original=None, track_changes=False):
         # original/initial import data
         before = build_snapshot(self.initial, lines.initial)
         # how the data looks like when user press submit
@@ -102,9 +112,9 @@ class RecipeForm(forms.ModelForm):
             if source:                       # {"source": ..., "source_name": ..., "source_ref": ...}
                 for field, value in source.items():
                     setattr(recipe, field, value)
-            if keep_original:                # API import: always store the untouched copy
-                recipe.original_data = before
-            if (keep_original or track_changes) and before != after:
+            if original is not None:         # API import: point at the shared original
+                recipe.original = original
+            if (original is not None or track_changes) and before != after:
                 recipe.modified_by = user
             recipe.save()
 
@@ -121,9 +131,30 @@ class RecipeForm(forms.ModelForm):
                     recipe=recipe,
                     ingredient=ingredient,
                     quantity=data["quantity"],
-                    unit=data["unit"],
+                    unit_id=data["unit"],
+                    optional=data["optional"],
                 )
         return recipe
+
+    def __init__(self, *args, import_lines=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.import_lines = import_lines      # the ingredient formset, only passed for API imports
+        self.is_unchanged = False             # flag for changed data ran through functions below
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.import_lines is not None and self.import_lines.is_valid():
+            before = build_snapshot(self.initial, self.import_lines.initial)
+            after = build_snapshot(cleaned, self.import_lines.cleaned_data)
+            self.is_unchanged = before == after
+        return cleaned
+
+    def validate_constraints(self):
+        # an unchanged import is saved as a listed original, not a Recipe,
+        # so the Recipe unique-name rule doesn't apply to it
+        if not self.is_unchanged:
+            super().validate_constraints()
+    
 
 class IngredientForm(forms.ModelForm):
     class Meta:
@@ -133,3 +164,24 @@ class IngredientForm(forms.ModelForm):
             'name': forms.TextInput(attrs={'placeholder': 'New ingredient'}),
         }
 
+
+class UnitForm(forms.ModelForm):
+    class Meta:
+        model = Unit
+        fields = ["label", "dim", "base", "in_metric", "in_us"]
+
+    def clean_label(self):
+        label = " ".join(self.cleaned_data["label"].split())
+        code = slugify(label).replace("-", "_")
+        if not code:
+            raise forms.ValidationError("Use at least one letter or number.")
+        if Unit.objects.filter(pk=code).exists() or Unit.objects.filter(label__iexact=label).exists():
+            raise forms.ValidationError(f'"{label}" already exists.')
+        self.instance.code = code
+        return label
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("dim") != Unit.COUNT and not (cleaned.get("in_metric") or cleaned.get("in_us")):
+            raise forms.ValidationError("Pick Metric, US, or both.")
+        return cleaned
