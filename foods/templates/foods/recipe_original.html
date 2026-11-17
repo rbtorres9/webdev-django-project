@@ -39,7 +39,7 @@
   <h2>Recipes based on this</h2>
   <ul>
     {% for r in recipes %}
-      <li><a href="{% url 'foods:recipe_detail' r.pk %}">{{ r.name }}</a></li>
+      <li><a href="{% url 'foods:recipe_detail' r.pk %}">{{ r.name }}</a> <span class="hint">{{ r.get_type_display }}</span></li>
     {% empty %}
       <li>None yet.</li>
     {% endfor %}

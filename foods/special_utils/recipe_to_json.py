@@ -17,6 +17,7 @@ def recipes_to_json(recipes):
     for recipe in recipes:
         data.append({
             "name": recipe.name,
+            "type": recipe.type,
             "description": recipe.description,
             "servings": recipe.servings,
             "source": {

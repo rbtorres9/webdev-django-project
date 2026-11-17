@@ -23,9 +23,9 @@ def recipe_import(request):
         if payload["error"]:
             messages.error(request, payload["error"])
 
-    listed = set(RecipeOriginal.objects.filter(
-        source_name=SOURCE_NAME, listed_at__isnull=False,
-    ).values_list("source_ref", flat=True))
+    listed = set(Recipe.objects.filter(
+        type=Recipe.Type.ORIGINAL, original__source_name=SOURCE_NAME,
+    ).values_list("original__source_ref", flat=True))
     for r in results:
         r["already_saved"] = str(r.get("id")) in listed
 

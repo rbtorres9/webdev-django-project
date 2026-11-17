@@ -1,5 +1,6 @@
 from django import forms
 from django.db import transaction
+from django.core.exceptions import ValidationError
 from django.utils.text import slugify
 
 from .models import Ingredient, Recipe, RecipeIngredient, Unit
@@ -147,13 +148,23 @@ class RecipeForm(forms.ModelForm):
             before = build_snapshot(self.initial, self.import_lines.initial)
             after = build_snapshot(cleaned, self.import_lines.cleaned_data)
             self.is_unchanged = before == after
+
+            if not self.is_unchanged and self.instance.type == Recipe.Type.ORIGINAL:
+                self.instance.type = Recipe.Type.CUSTOM
+
         return cleaned
 
     def validate_constraints(self):
-        # an unchanged import is saved as a listed original, not a Recipe,
-        # so the Recipe unique-name rule doesn't apply to it
-        if not self.is_unchanged:
-            super().validate_constraints()
+        # an unchanged import is saved as an "original" Recipe, where names may repeat
+        if self.is_unchanged:
+            return
+        # "type" isn't a form field, so Django would exclude it and skip every
+        # constraint whose condition uses it (the custom-name rule)
+        exclude = self._get_validation_exclusions() - {"type"}
+        try:
+            self.instance.validate_constraints(exclude=exclude)
+        except ValidationError as e:
+            self._update_errors(e)
     
 
 class IngredientForm(forms.ModelForm):

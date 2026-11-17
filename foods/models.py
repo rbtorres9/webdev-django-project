@@ -2,6 +2,7 @@ from django.db import models
 from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
 from django.conf import settings
+from django.db.models import Q
 from .utils import format_instruction_list, unwrap_json_string
 from .recipe_apis.api_models import RecipeOriginal
 
@@ -68,14 +69,27 @@ class Recipe(models.Model):
     original = models.ForeignKey(RecipeOriginal, null=True, blank=True,
                                  on_delete=models.SET_NULL, related_name="recipes")
 
+
+    class Type(models.TextChoices):
+        ORIGINAL = "original", "Original"
+        CUSTOM = "custom", "Custom"
+    type = models.CharField(max_length=8, choices=Type.choices, default=Type.CUSTOM)
+
+
     class Meta:
         ordering = ['name']
         constraints = [
             models.UniqueConstraint(
                 Lower('name'),
-                name='unique_recipe_name_ci',
+                condition=Q(type="custom"),
+                name='unique_custom_recipe_name_ci',
                 violation_error_message="A recipe with this name already exists.",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=['original'],
+                condition=Q(type="original"),
+                name='one_original_recipe_per_source',
+            ),
         ]
 
     def __str__(self):
@@ -84,6 +98,7 @@ class Recipe(models.Model):
     # only user who created the entry and an admin can modify
     def can_edit(self, user):
         return user.is_authenticated and (self.created_by_id == user.id or user.is_staff)
+
 
     @property
     def source_label(self):

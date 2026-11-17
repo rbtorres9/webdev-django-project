@@ -14,7 +14,7 @@ from .recipe_apis.api_models import RecipeOriginal
 from .recipe_apis.recipeapi_io.api_views import import_initial
 from .recipe_apis.recipeapi_io.recipe_api import RecipeAPIError, source_info, to_form_initial
 
-from .recipe_apis.local_api import get_original, refresh_original
+from .recipe_apis.local_api import get_original, refresh_original, write_original_recipe
 
 
 # --- UNITS ---
@@ -116,17 +116,11 @@ def ingredient_flag_toggle(request, pk):
 # --- RECIPE ---
 
 def recipe_list(request):
-    entries = []
-    for recipe in Recipe.objects.all():
-        recipe.kind = "custom"
+    recipes = list(Recipe.objects.all())
+    for recipe in recipes:
         recipe.user_can_edit = recipe.can_edit(request.user)
-        entries.append(recipe)
-    for original in RecipeOriginal.objects.filter(listed_at__isnull=False):
-        original.kind = "original"
-        entries.append(original)
-    entries.sort(key=lambda e: e.name.lower())
     return render(request, 'foods/recipe_list.html', {
-        'recipes': entries,
+        'recipes': recipes,
     })
 
 
@@ -150,7 +144,10 @@ def recipe_detail(request, pk):
         'lines': lines,
         'flagged': flagged,
         'can_edit': recipe.can_edit(request.user),
-        'show_original': bool(recipe.original_id and recipe.modified_by_id), # only show original once something changed
+        'show_original': bool(
+            recipe.original_id
+            and (recipe.type == Recipe.Type.ORIGINAL or recipe.modified_by_id)
+        ),
         'unit_data': _unit_data(),
     })
 
@@ -183,15 +180,15 @@ def recipe_create(request):
 
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
         api_id = request.GET.get("import")
-        # unchanged import -> list the original, no Recipe row
+        # unchanged import -> one "original" Recipe per API recipe
         if api_id and form.is_unchanged:
             original = get_original(api_id)       # stored by import_initial() -> get_recipe() above
-            if original.listed_at:
+            if original.recipes.filter(type=Recipe.Type.ORIGINAL).exists():
                 messages.info(request, f'"{original.name}" is already in the recipe list.')
             else:
-                original.list_for(request.user)
+                write_original_recipe(original, user=request.user)
                 messages.success(request, f'Added original "{original.name}".')
-                return redirect("foods:recipe_import")
+                return redirect("foods:recipe_list")
         else:
             source = source_info(api_id) if api_id else None   # None -> model default: manual
             # pass the stored RecipeOriginal
@@ -214,11 +211,11 @@ def recipe_create(request):
 @login_required
 def recipe_edit(request, pk):
     recipe = get_object_or_404(Recipe, pk=pk)
+
     if not recipe.can_edit(request.user):
         messages.error(request, "You can only edit recipes you added.")
         return redirect("foods:recipe_detail", pk=pk)
-
-    form = RecipeForm(request.POST or None, instance=recipe)
+    
     initial = [
         {
             "name": line.ingredient.name,
@@ -229,10 +226,16 @@ def recipe_edit(request, pk):
         for line in recipe.recipeingredient_set.select_related("ingredient")
     ]
     lines = IngredientLineFormSet(request.POST or None, prefix="lines", initial=initial)
+    form = RecipeForm(request.POST or None, instance=recipe, import_lines=lines)
+
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
+        if form.is_unchanged:
+            messages.info(request, "No changes made.")
+            return redirect("foods:recipe_detail", pk=recipe.pk)
         recipe = form.save_with_lines(lines, user=request.user, track_changes=True)
         messages.success(request, f'Updated recipe "{recipe.name}".')
         return redirect("foods:recipe_detail", pk=recipe.pk)
+    
     return render(request, "foods/recipe_form.html", {
         "form": form,
         "lines": lines,
@@ -241,10 +244,12 @@ def recipe_edit(request, pk):
         "unit_data": _unit_data(),
     })
 
+
 @require_POST
 @login_required
 def recipe_delete(request, pk):
     recipe = get_object_or_404(Recipe, pk=pk)
+
     if not recipe.can_edit(request.user):
         messages.error(request, "You can only delete recipes you added.")
         return redirect("foods:recipe_detail", pk=pk)

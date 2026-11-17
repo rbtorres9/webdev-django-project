@@ -9,6 +9,13 @@
 
 {% block content %}
   <h1>{{ recipe.name }}</h1>
+  <!-- Display Recipe Type -->
+  <p class="hint">{{ recipe.get_type_display }}
+  <!-- View original link -->
+  {% if show_original %}
+    · <a href="{% url 'foods:recipe_original' recipe.original_id %}">View original copy</a>
+  {% endif %}
+  </p>
   {% if can_edit %}
     <p><a href="{% url 'foods:recipe_edit' recipe.pk %}">Edit recipe</a></p>
   {% endif %}
@@ -26,10 +33,6 @@
     {% if recipe.modified_by %}
       · Modified by
       <a href="{% url 'user_profile' recipe.modified_by.username %}">{{ recipe.modified_by.username }}</a>
-    {% endif %}
-  <!-- View original link -->
-    {% if show_original %}
-      · <a href="{% url 'foods:recipe_original' recipe.original_id %}">View original</a>
     {% endif %}
   </p>
 

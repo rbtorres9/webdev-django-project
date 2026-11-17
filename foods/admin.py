@@ -10,13 +10,13 @@ class RecipeIngredientInline(admin.TabularInline):
 @admin.register(Recipe)
 class RecipeAdmin(admin.ModelAdmin):
     inlines = [RecipeIngredientInline]
-    list_display = ["name", "source", "source_name", "created_by"]
-    list_filter = ["source", "created_by"]
+    list_display = ["name", "type", "source", "source_name", "created_by"]
+    list_filter = ["type", "source", "created_by"]
 
 @admin.register(RecipeOriginal)
 class RecipeOriginalAdmin(admin.ModelAdmin):
-    list_display = ["name", "source_name", "source_ref", "listed_by", "listed_at", "fetched_at"]
-    list_filter = ["source_name", "listed_by"]
+    list_display = ["name", "source_name", "source_ref", "fetched_at"]
+    list_filter = ["source_name"]
     search_fields = ["name", "source_ref"]
     readonly_fields = ["source_name", "source_ref", "data", "fetched_at"]
 
