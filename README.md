@@ -82,3 +82,36 @@ Fall 2026
 
 ###### Notes
   - .env file will be provided on submission note, specifically for the recipe api key. Current API source tested and imported: recipeapi.io
+
+
+### Project Check In 04
+
+#### Changelog
+- Implemented RecipeOriginal model to serve as a local database/api for recipes fetched from api sources.
+  - Stores the recipe_name, source_name: which api, source_ref: recipe id # from source api, fetched_at: last updated
+  - Every Recipe entry will have a link to the RecipeOriginal. Unmodified RecipeOriginal counts as a Recipe object in the list. RecipeOriginal are read-only, and can only be deleted on admin/backend server-side.
+  - RecipeOriginal's detail view contains a "Check API for update". This only updates the RecipeOriginal object, and the Recipe entry would have to be manually edited/recreated to reflect the updated changes.
+
+- Added Unit model, for the purpose of storing new unit types from api or manual user input (via recipe_create)
+  - Refactored unit options on forms to have a proper grouping (mass, volume, count), and have all the known unit scale readily available.
+
+- Removed import options, which only had the purpose of testing importing and handling api json structures.
+
+- Implemented Ingredient Categories (e.g., dairy, gluten), to utilise the category field from the api data. This is then utilised to help with grouping ingredients easily for classification to aide with existing feature (ingredients flagging for allergies, restrictions, and dislikes)
+
+- Added Base model to handle the logic of a bigger ingredient having base ingredients (e.g. "coconut ice cream" -> "coconut", "ice cream" -> milk)
+
+#### To be added
+- More user info and UI design, and broader recipe sharing/publish interface
+  - Customised Recipe listing 
+    - User personal recipe list (current Recipe tab displays all which would likely be an "explore recipe" feature)
+    - Save recipe option
+  - Recipe rating
+- Recipe suggestions based on the active ingredients flag on the current user
+  - Alternative ingredient suggestions
+  - Alternative recipe suggestion if no viable ingredient alternatives can be applied for given recipe
+- Foods Datase API (already have keys) that can be used to suggest ready-made products as alternative to Recipe or Ingredients
+
+##### Notes
+- .env file will be provided on submission note, specifically for the recipe api key. Current API source tested and imported: recipeapi.io
+- Proposed calorie tracker/logger, portion management, and weekly meal planner will be dropped for the final app product/project submission. 
