@@ -22,6 +22,10 @@
   <p class="hint">
   <!-- "Source: <source>" line -->
     Source: {{ recipe.source_label }}
+  {% if recipe.source_url %}
+    · <a href="{{ recipe.source_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ recipe.source_url|truncatechars:50 }}</a>
+  {% endif %}
+
     · Added by  
   <!-- "Added by: <user>" line -->
     {% if recipe.created_by %}
@@ -51,7 +55,7 @@
       <strong>Heads up:</strong> this recipe contains flagged ingredients:
       {% for line in flagged %}
         {{ line.ingredient.name }}{% for flag in line.ingredient_flags %}
-          <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>{% endfor %}{% if not forloop.last %},{% endif %}
+          <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>{% if flag.via %}<span class="flag-badge flag-badge--via">via {{ flag.via }}</span>{% endif %}{% endfor %}{% if not forloop.last %},{% endif %}   {# ← CHANGED: added the via chip #}
       {% endfor %}
     </div>
   {% endif %}
@@ -73,6 +77,7 @@
         {% if line.optional %}<span class="hint">(optional)</span>{% endif %}
         {% for flag in line.ingredient_flags %}
           <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>
+          {% if flag.via %}<span class="flag-badge flag-badge--via">via {{ flag.via }}</span>{% endif %}   {# ← NEW #}
         {% endfor %}
       </li>
     {% empty %}

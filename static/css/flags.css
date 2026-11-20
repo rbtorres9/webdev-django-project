@@ -24,3 +24,9 @@
   padding: 0.5rem 1rem;
   margin-bottom: 1rem;
 }
+
+
+.inherited-hint { font-size: 0.75rem; font-style: italic; color: #777; margin-left: 0.15rem; }
+.category-table { margin-bottom: 1.5rem; }
+
+.flag-badge--via { background: #fff; border-color: #ccc; color: #666; font-style: italic; }

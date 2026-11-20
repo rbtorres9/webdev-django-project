@@ -29,6 +29,7 @@ def recipes_to_json(recipes):
             "ingredients": [
                 {
                     "name": line.ingredient.name,
+                    "category": line.ingredient.category.name if line.ingredient.category_id else "",
                     "quantity": _number(line.quantity),
                     "unit": line.unit_id,
                     "optional": line.optional,

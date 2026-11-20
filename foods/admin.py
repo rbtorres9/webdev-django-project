@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Ingredient, Recipe, RecipeIngredient, IngredientFlag, Unit
+from .models import Ingredient, Recipe, RecipeIngredient, IngredientFlag, Unit, IngredientCategory, CategoryFlag
 from .recipe_apis.api_models import RecipeOriginal
 
 class RecipeIngredientInline(admin.TabularInline):
@@ -24,10 +24,30 @@ class RecipeOriginalAdmin(admin.ModelAdmin):
 @admin.register(Ingredient)
 class IngredientAdmin(admin.ModelAdmin):
     search_fields = ["name"]
+    list_display = ["name", "category", "base_list"]
+    list_filter = ["category"]
+    autocomplete_fields = ["category"]
+    filter_horizontal = ["base"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("category").prefetch_related("base")
+
+    @admin.display(description="Base")
+    def base_list(self, obj):
+        return ", ".join(b.name for b in obj.base.all()) or "-"
+
+@admin.register(IngredientCategory)
+class IngredientCategoryAdmin(admin.ModelAdmin):
+    search_fields = ["name"]
 
 @admin.register(IngredientFlag)
 class IngredientFlagAdmin(admin.ModelAdmin):
     list_display = ["user", "ingredient", "flag_type", "created"]
+    list_filter = ["flag_type", "user"]
+
+@admin.register(CategoryFlag)
+class CategoryFlagAdmin(admin.ModelAdmin):
+    list_display = ["user", "category", "flag_type", "created"]
     list_filter = ["flag_type", "user"]
 
 @admin.register(Unit)
