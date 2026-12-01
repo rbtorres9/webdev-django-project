@@ -16,7 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
-from django.views.generic import RedirectView
+from django.views.generic import RedirectView, TemplateView
 
 from accounts import views as account_views
 
@@ -24,7 +24,7 @@ from accounts import views as account_views
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('foods/', include('foods.urls')),
-    path('', RedirectView.as_view(pattern_name='foods:recipe_list', permanent=False)),
+    path('', TemplateView.as_view(template_name='home.html'), name='home'),
     path('accounts/', include('accounts.urls')), # now uses the new 'accounts' app for user auth
     path('user/<str:username>/', account_views.user_profile, name='user_profile'),
     path('user/<str:username>/recipes/', account_views.user_recipes, name='user_recipes'),
