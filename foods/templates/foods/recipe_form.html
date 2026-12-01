@@ -23,6 +23,15 @@
       {{ form.name }}
     </div>
     {{ form.name.errors }}
+
+    <!-- source link (user-input recipes only) -->
+    {% if form.source_url %}
+      <p class="form-field">
+        {{ form.source_url.errors }}
+        <label for="{{ form.source_url.id_for_label }}">Source Link (Optional):</label>
+        {{ form.source_url }}
+      </p>
+    {% endif %}
     
     <p class="form-field">
       {{ form.description.errors }}
@@ -42,6 +51,7 @@
       {{ form.servings }}
     </p>
 
+
     <fieldset>
       <legend>Ingredients</legend>
       {{ lines.management_form }}
@@ -54,8 +64,8 @@
         <tbody>
           {% for line in lines %}
             <tr class="line-row">
-              <td>{{ line.name.errors }}{{ line.name }} <span class="hint new-flag"></span></td>              
-              <td>{{ line.quantity.errors }}{{ line.quantity }}</td>
+              <td>{{ line.name.errors }}{{ line.name }} <span class="hint new-flag"></span></td>
+              <td>{{ line.quantity.errors }}{{ line.quantity }}{{ line.category }}</td>
               <td><select class="unit-type" aria-label="Unit type"></select></td>
               <td>{{ line.unit.errors }}{{ line.unit }}</td>
               <td>{{ line.optional }}</td>
@@ -86,7 +96,7 @@
       <template id="line-template">
         <tr class="line-row">
           <td>{{ lines.empty_form.name }} <span class="hint new-flag"></span></td>
-          <td>{{ lines.empty_form.quantity }}</td>
+          <td>{{ lines.empty_form.quantity }}{{ lines.empty_form.category }}</td>
           <td><select class="unit-type" aria-label="Unit type"></select></td>
           <td>{{ lines.empty_form.unit }}</td>
           <td>{{ lines.empty_form.optional }}</td>

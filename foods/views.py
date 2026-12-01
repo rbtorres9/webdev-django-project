@@ -7,7 +7,7 @@ from django.db.models import ProtectedError, Prefetch
 from django.http import JsonResponse
 
 from .forms import IngredientForm, RecipeForm, IngredientLineFormSet, UnitForm
-from .models import Ingredient, Recipe, IngredientFlag, Unit
+from .models import Ingredient, Recipe, IngredientFlag, Unit, CategoryFlag, IngredientCategory
 
 from .recipe_apis.api_models import RecipeOriginal
 
@@ -35,6 +35,15 @@ def unit_add(request):
     return JsonResponse({'unit': unit.as_dict()}, status=201)
 
 
+def _category_flags(user):
+    """{category_id: [CategoryFlag, ...]} for this user; empty when logged out."""
+    flags = {}
+    if user.is_authenticated:
+        for flag in CategoryFlag.objects.filter(user=user):
+            flags.setdefault(flag.category_id, []).append(flag)
+    return flags
+
+
 # --- INGREDIENT ---
 
 def ingredient_list(request):
@@ -55,7 +64,14 @@ def ingredient_list(request):
         form = IngredientForm()
 
 
-    ingredients = Ingredient.objects.all()
+    ingredients = Ingredient.objects.select_related('category')
+
+    # categories with this user's flags
+    category_flags = _category_flags(request.user)
+    categories = list(IngredientCategory.objects.all())
+    for category in categories:
+        category.active_flags = {f.flag_type for f in category_flags.get(category.pk, [])}
+
     if request.user.is_authenticated:
         ingredients = ingredients.prefetch_related(Prefetch(
             'flags',
@@ -65,10 +81,16 @@ def ingredient_list(request):
     for ingredient in ingredients:
         # only this user's flags; logged-out users get none
         ingredient.active_flags = {flag.flag_type for flag in getattr(ingredient, 'my_flags', [])}
+        # only flags the category sync made
+        ingredient.synced_flags = {flag.flag_type for flag in getattr(ingredient, 'my_flags', [])
+                                   if flag.source == IngredientFlag.Source.CATEGORY}
+
+
     return render(request, 'foods/ingredient_list.html', {
         'ingredients': ingredients,
         'form': form,
         'flag_types': IngredientFlag.Type.choices,
+        'categories': categories,          # ← NEW
     })
 
 @require_POST
@@ -93,6 +115,8 @@ def ingredient_delete(request, pk):
     return redirect('foods:ingredient_list')
 
 
+# --- Flags ---
+
 @require_POST
 def ingredient_flag_toggle(request, pk):
 
@@ -113,6 +137,24 @@ def ingredient_flag_toggle(request, pk):
 
     return JsonResponse({'ingredient': ingredient.pk, 'flag_type': flag_type, 'active': active})
 
+@require_POST
+def category_flag_toggle(request, pk):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Login required.'}, status=401)
+
+    category = get_object_or_404(IngredientCategory, pk=pk)
+    flag_type = request.POST.get('flag_type')
+    if flag_type not in IngredientFlag.Type.values:
+        return JsonResponse({'error': 'Unknown flag type.'}, status=400)
+
+    active = request.POST.get('active') == '1'
+    changed = CategoryFlag.set_flag(request.user, category, flag_type, active)
+
+    return JsonResponse({'category': category.pk, 'flag_type': flag_type, 'active': active,
+                         'ingredients': changed})
+
+
+
 # --- RECIPE ---
 
 def recipe_list(request):
@@ -126,7 +168,9 @@ def recipe_list(request):
 
 def recipe_detail(request, pk):
     recipe = get_object_or_404(Recipe.objects.select_related("created_by", "modified_by", "original"), pk=pk)
-    lines_qs = recipe.recipeingredient_set.select_related('ingredient', 'unit')
+    # also load each ingredient's category
+    lines_qs = recipe.recipeingredient_set.select_related('ingredient', 'ingredient__category', 'unit')
+
     if request.user.is_authenticated:
         lines_qs = lines_qs.prefetch_related(Prefetch(
             'ingredient__flags',
@@ -137,6 +181,9 @@ def recipe_detail(request, pk):
     # only this user's flags; logged-out users get none
     for line in lines:
         line.ingredient_flags = getattr(line.ingredient, 'my_flags', [])
+        for flag in line.ingredient_flags:
+            flag.via = (line.ingredient.category.name
+                        if flag.source == IngredientFlag.Source.CATEGORY and line.ingredient.category_id else "")
 
     flagged = [line for line in lines if line.ingredient_flags]
     return render(request, 'foods/recipe_detail.html', {
@@ -176,7 +223,8 @@ def recipe_create(request):
     lines = IngredientLineFormSet(request.POST or None, prefix="lines",
                                   initial=line_initial)
     form = RecipeForm(request.POST or None, initial=recipe_initial,
-                      import_lines=lines if recipe_initial else None)
+                      import_lines=lines if recipe_initial else None,
+                      manual=not recipe_initial)
 
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
         api_id = request.GET.get("import")

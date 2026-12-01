@@ -3,7 +3,7 @@ from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.utils.text import slugify
 
-from .models import Ingredient, Recipe, RecipeIngredient, Unit
+from .models import Ingredient, Recipe, RecipeIngredient, Unit, IngredientCategory
 
 from decimal import Decimal, InvalidOperation
 
@@ -42,6 +42,7 @@ def build_snapshot(recipe_data, line_data):
         "description": _clean_text(recipe_data.get("description")),
         "instructions": _clean_text(recipe_data.get("instructions")),
         "servings": int(recipe_data.get("servings") or 1),
+        "source_url": str(recipe_data.get("source_url") or "").strip(),
         "ingredients": ingredients,
     }
 
@@ -55,6 +56,7 @@ class IngredientLineForm(forms.Form):
     quantity = forms.DecimalField(max_digits=8, decimal_places=3, min_value=Decimal("0.001"))
     unit = forms.ChoiceField()
     optional = forms.BooleanField(required=False)
+    category = forms.CharField(required=False, max_length=50, widget=forms.HiddenInput()) # widget forms.HiddenInput make this field as an HTML <input type="hidden"> element
 
     def __init__(self, *args, unit_choices=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -99,7 +101,15 @@ IngredientLineFormSet = forms.formset_factory(
 class RecipeForm(forms.ModelForm):
     class Meta:
         model = Recipe
-        fields = ['name', 'description', 'instructions', 'servings']
+        fields = ['name', 'source_url', 'description', 'instructions', 'servings' ] 
+
+        # model accepts plain url format (recipes.com), but browser do not. This allows the browser to accept that format
+        widgets = {
+            'source_url': forms.TextInput(attrs={
+                'inputmode': 'url',
+                'placeholder': 'Example: recipes.com/pasta , https://recipes.com/recipes?id=12345678 , ...',
+            }),
+        }
 
     def save_with_lines(self, lines, user=None, source=None, original=None, track_changes=False):
         # original/initial import data
@@ -128,6 +138,10 @@ class RecipeForm(forms.ModelForm):
                     Ingredient.objects.filter(name__iexact=data["name"]).first()
                     or Ingredient.objects.create(name=data["name"])
                 )
+                if not ingredient.category_id and data.get("category"):
+                    ingredient.category = IngredientCategory.from_label(data["category"])
+                    ingredient.save(update_fields=["category"])
+
                 RecipeIngredient.objects.create(
                     recipe=recipe,
                     ingredient=ingredient,
@@ -137,10 +151,15 @@ class RecipeForm(forms.ModelForm):
                 )
         return recipe
 
-    def __init__(self, *args, import_lines=None, **kwargs):
+    def __init__(self, *args, import_lines=None, manual=True, **kwargs):
         super().__init__(*args, **kwargs)
         self.import_lines = import_lines      # the ingredient formset, only passed for API imports
         self.is_unchanged = False             # flag for changed data ran through functions below
+
+        # source link only for user-input recipes
+        if not manual or self.instance.source != Recipe.Source.MANUAL:
+            del self.fields["source_url"]
+
 
     def clean(self):
         cleaned = super().clean()

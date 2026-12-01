@@ -207,7 +207,8 @@ def to_form_initial(data):
 
         quantity, unit, unit_warnings, new_unit = convert_unit(item.get("quantity"), item.get("unit"), known)
         warnings += [f"{name}: {w}" for w in unit_warnings]
-        line = {"name": name, "quantity": quantity, "unit": unit, "optional": bool(item.get("optional"))}
+        line = {"name": name, "quantity": quantity, "unit": unit, "optional": bool(item.get("optional")),
+                "category": (item.get("category") or "").strip()}
         if new_unit:
             line["new_unit"] = new_unit      # label for a unit that isn't stored yet
         lines.append(line)

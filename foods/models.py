@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
 from django.conf import settings
@@ -6,10 +6,43 @@ from django.db.models import Q
 from .utils import format_instruction_list, unwrap_json_string
 from .recipe_apis.api_models import RecipeOriginal
 
+class IngredientCategory(models.Model):
+    name = models.CharField(max_length=50)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "ingredient categories"
+        constraints = [
+            models.UniqueConstraint(
+                Lower("name"),
+                name="unique_ingredient_category_ci",
+                violation_error_message="This category already exists.",
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+    # a helper that tidies the API string (removes extra spaces, lowercases it), 
+    # then returns the matching category or creates one. It returns None when the label is empty.
+    @classmethod
+    def from_label(cls, label):
+        label = " ".join((label or "").split()).lower()
+        if not label:
+            return None
+        return cls.objects.filter(name__iexact=label).first() or cls.objects.create(name=label)
 
 
 class Ingredient(models.Model):
     name = models.CharField(max_length=100)
+    # category = dairy, gluten, etc
+    category = models.ForeignKey("IngredientCategory", null=True, blank=True,
+                                 on_delete=models.SET_NULL, related_name="ingredients")
+    # base = the ingredient a larger ingredient contains
+    # e.g. coconut ice cream contains coconut, milk, etc
+    base = models.ManyToManyField("self", symmetrical=False, blank=True, related_name="used_in")
+
 
     class Meta:
         ordering = ['name']
@@ -24,6 +57,15 @@ class Ingredient(models.Model):
     def __str__(self):
         return self.name
 
+    # when an ingredient is categorised, it auto flags (when present) on user's flag settings
+    def save(self, *args, **kwargs):
+        old_category_id = None
+        if self.pk:
+            old_category_id = Ingredient.objects.filter(pk=self.pk).values_list("category_id", flat=True).first()
+        super().save(*args, **kwargs)
+        if self.category_id and self.category_id != old_category_id:
+            CategoryFlag.apply_to_ingredient(self)
+
 class IngredientFlag(models.Model):
     class Type(models.TextChoices):
         ALLERGY = "allergy", "Allergy"
@@ -33,7 +75,14 @@ class IngredientFlag(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ingredient_flags")
     ingredient = models.ForeignKey("Ingredient", on_delete=models.CASCADE, related_name="flags")
     flag_type = models.CharField(max_length=12, choices=Type.choices)
+
+    class Source(models.TextChoices):
+        USER = "user", "Set by user"
+        CATEGORY = "category", "From category"
+
+    source = models.CharField(max_length=8, choices=Source.choices, default=Source.USER)
     created = models.DateTimeField(auto_now_add=True)
+
 
     class Meta:
         ordering = ["flag_type"]
@@ -44,6 +93,51 @@ class IngredientFlag(models.Model):
     def __str__(self):
         return f"{self.user}: {self.ingredient.name} ({self.get_flag_type_display()})"
 
+
+class CategoryFlag(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="category_flags")
+    category = models.ForeignKey("IngredientCategory", on_delete=models.CASCADE, related_name="flags")
+    flag_type = models.CharField(max_length=12, choices=IngredientFlag.Type.choices)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["flag_type"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "category", "flag_type"], name="unique_user_category_flag"),
+        ]
+
+    def __str__(self):
+        return f"{self.user}: {self.category.name} ({self.get_flag_type_display()})"
+
+    @classmethod
+    def set_flag(cls, user, category, flag_type, active):
+        flags = IngredientFlag.objects.filter(user=user, flag_type=flag_type, ingredient__category=category)
+        with transaction.atomic():
+            if active:
+                cls.objects.get_or_create(user=user, category=category, flag_type=flag_type)
+                already = flags.values_list("ingredient_id", flat=True)
+                new = list(category.ingredients.exclude(pk__in=already))
+                IngredientFlag.objects.bulk_create(
+                    [IngredientFlag(user=user, ingredient=i, flag_type=flag_type,
+                                    source=IngredientFlag.Source.CATEGORY) for i in new],
+                    ignore_conflicts=True,
+                )
+                return [i.pk for i in new]
+
+            cls.objects.filter(user=user, category=category, flag_type=flag_type).delete()
+            synced = flags.filter(source=IngredientFlag.Source.CATEGORY)
+            ids = list(synced.values_list("ingredient_id", flat=True))
+            synced.delete()
+            return ids
+
+    @classmethod
+    def apply_to_ingredient(cls, ingredient):
+        IngredientFlag.objects.bulk_create(
+            [IngredientFlag(user_id=f.user_id, ingredient=ingredient, flag_type=f.flag_type,
+                            source=IngredientFlag.Source.CATEGORY)
+             for f in cls.objects.filter(category_id=ingredient.category_id)],
+            ignore_conflicts=True,
+        )
 
 
 class Recipe(models.Model):
@@ -61,7 +155,8 @@ class Recipe(models.Model):
         MANUAL = "manual", "user input"
 
     source = models.CharField(max_length=20, choices=Source.choices, default=Source.MANUAL)
-    source_name = models.CharField(max_length=100, blank=True, default="")
+    source_name = models.CharField(max_length=100, blank=True, default="") # only used by api imported recipes
+    source_url = models.URLField(max_length=500, blank=True, default="") # only used by manual input recipes
     modified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="recipes_modified")
                                     

@@ -31,10 +31,37 @@
     </p>
   {% endif %}
 
+  <!-- category flags (per user, so logged-in only) -->
+  {% if user.is_authenticated and categories %}
+    <h2>Categories</h2>
+    <table class="ingredient-table category-table">
+      {% for category in categories %}
+        <tr data-flag-url="{% url 'foods:category_flag_toggle' category.pk %}"
+            data-category="{{ category.pk }}"
+            class="{% for flag_type in category.active_flags %}flag-{{ flag_type }} {% endfor %}">
+          <td>{{ category.name|capfirst }}</td>
+          <td class="flag-cell">
+            {% for value, label in flag_types %}
+              <label class="flag-toggle-label">
+                <input type="checkbox" class="flag-toggle" data-flag_type="{{ value }}"
+                       {% if value in category.active_flags %}checked{% endif %}>
+                {{ label }}
+              </label>
+            {% endfor %}
+          </td>
+        </tr>
+      {% endfor %}
+    </table>
+    <h2>Ingredients</h2>
+  {% endif %}
+
+
   <table class="ingredient-table">
     {% for ingredient in ingredients %}
       <tr data-flag-url="{% url 'foods:ingredient_flag_toggle' ingredient.pk %}"
           data-name="{{ ingredient.name|lower }}"
+          data-ingredient-id="{{ ingredient.pk }}"
+          data-category-id="{{ ingredient.category_id|default:'' }}"
           class="search-row {% for flag_type in ingredient.active_flags %}flag-{{ flag_type }} {% endfor %}">
         <td>{{ ingredient.name }}</td>
         <!-- Auth required component -->
@@ -45,6 +72,11 @@
               <input type="checkbox" class="flag-toggle" data-flag_type="{{ value }}"
                     {% if value in ingredient.active_flags %}checked{% endif %}>
               {{ label }}
+              <!-- shown when the category has this flag  -->
+              {% if ingredient.category %}
+                <span class="inherited-hint" data-flag_type="{{ value }}"
+                      {% if value not in ingredient.synced_flags %}hidden{% endif %}>(via {{ ingredient.category.name }})</span>
+              {% endif %}
             </label>
           {% endfor %}
         </td>
@@ -61,6 +93,8 @@
           </form>
           {% endif %}
         </td>
+
+
       </tr>
     {% empty %}
       <tr><td>No ingredients found.</td></tr>
