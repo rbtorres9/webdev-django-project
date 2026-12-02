@@ -1,0 +1,168 @@
+CHANGELOG - webdev-django-project
+Date: 2026-12-01 to 2026-12-02
+
+1. FLAG MODELS MOVED FROM foods TO accounts
+----------------------------------------------------------------------------
+- IngredientFlag and CategoryFlag (incl. CategoryFlag.set_flag / apply_to)
+  moved from foods/models.py to accounts/models.py.
+- Both keep their existing tables via Meta.db_table
+  ("foods_ingredientflag", "foods_categoryflag"); no data copied or lost.
+- FKs to foods written as strings ("foods.Ingredient",
+  "foods.IngredientCategory") so accounts never imports foods.
+- foods/models.py imports CategoryFlag from accounts for the
+  m2m_changed signal (apply_category_flags), which stays in foods.
+- foods/views.py imports IngredientFlag, CategoryFlag from accounts.
+- Admin registrations for both flag models moved to accounts/admin.py.
+
+
+2. EXCLUDED_CATEGORIES APPLIED IN VIEWS ONLY
+----------------------------------------------------------------------------
+- EXCLUDED_CATEGORIES = {"other", "misc", "condiment", "beverage"}
+  moved to foods/views.py.
+- New helper _shown_categories(): IngredientCategory queryset without the
+  excluded names (case-insensitive, via Lower("name")).
+- Category rows are still created and linked on import / form save, and
+  still included in the JSON export.
+- Used by: the Categories page, the "(via ...)" hint on the Ingredients
+  list (Prefetch -> ingredient.shown_categories), and
+  category_flag_toggle (excluded categories return 404, can't be flagged).
+
+
+
+3. INGREDIENTS: SEPARATE CATEGORIES PAGE + PAGINATION
+----------------------------------------------------------------------------
+- New page /foods/ingredients/categories/ (category_list view,
+  foods/category_list.html, URL name foods:category_list).
+    * Logged in: category flag checkboxes (ingredient_flag.js).
+    * Logged out: category names only, with a "Log in" link.
+- Categories table removed from ingredient_list.html; "Categories ->"
+  link added.
+- Ingredients list:
+    * Server-side search: ?q= (name__icontains), across all ingredients.
+    * Pagination: 10 / 20 / 50 / 100 per page (default 20), ?per_page=.
+    * Add form and Delete return to the same page / search / page size
+      (redirect(request.get_full_path()) and a posted "next" field).
+    * ingredient_flag.js loaded only for logged-in users.
+- New helpers in foods/views.py:
+    PAGE_SIZES, DEFAULT_PAGE_SIZE, _page_size(request),
+    _back_to_list(request, fallback='foods:ingredient_list')
+    (only redirects to "next" URLs on this site).
+- CSS: .pagination / .pagination .pager (static/css/components.css).
+
+
+
+4. RecipeOriginal RENAMED TO RecipeImported
+----------------------------------------------------------------------------
+- Model class renamed (foods/recipe_apis/api_models.py); table renamed
+  foods_recipeoriginal -> foods_recipeimported. Rows/ids kept.
+- References updated in foods/models.py, local_api.py, views.py, admin.py
+  (RecipeImportedAdmin). 
+- Unchanged by design: Recipe.original FK name, Recipe.Type.ORIGINAL,
+  constraint name unique_original_per_source, refresh_original() helper.
+
+5. IMPORTED RECIPE PAGES
+----------------------------------------------------------------------------
+URLs (foods/urls.py):
+  recipes/imported/                 imported_list     -> recipe_imported_list.html
+  recipes/imported/<pk>/            recipe_imported   -> recipe_imported_detail.html
+  recipes/imported/<pk>/add/        imported_add
+  recipes/imported/<pk>/refresh/    imported_refresh
+  (old recipes/originals/... URLs removed; names recipe_original /
+   original_refresh replaced)
+
+Detail page (recipe_imported_detail.html, was recipe_original.html):
+- Context key "original" -> "imported"; wording "Imported from ...".
+- Removed: "Recipes based on this" section and the back links.
+- "Customise." link -> /foods/recipes/new/?import=<source_ref>.
+- "Add to recipe list" link (logged in, only when no "Imported from API"
+  Recipe exists for this import; context flag in_recipe_list).
+
+imported_add view (GET link, @login_required):
+- Creates the "Imported from API" Recipe from the stored copy with
+  write_original_recipe() (no API call).
+- Redirects to the new (or already existing) Recipe's detail page.
+
+List page (recipe_imported_list.html):
+- Lists every stored RecipeImported (incl. ones only previewed in Import).
+- Each row: name link to recipes/imported/<pk>/ only.
+- Server-side ?q= search + 10/20/50/100 pagination.
+
+
+6. RECIPE LIST: CLASSIFICATIONS, CHIPS, PAGINATION
+----------------------------------------------------------------------------
+Recipe model (foods/models.py), computed - no migration:
+- Recipe.CLASSIFICATIONS = imported / customised / user
+    "Imported from API" : type = original
+    "Customised"        : type = custom, source = API
+    "User Entry"        : everything else (manual)
+- Properties: classification, classification_label.
+- Classmethod: classification_filter(key) -> matching Q() for queries.
+
+/foods/recipes/ (recipe_list view + template):
+- Each row shows its classification label (replaces Original/Custom).
+- One chip per classification, all on by default; turning one off adds
+  ?hide=<key> (repeatable). Chip counts = all recipes matching the search.
+- Server-side ?q= search; 10/20/50/100 pagination; search, chips and
+  page size kept across pages.
+- Delete returns to the same page (posted "next";
+  _back_to_list(request, 'foods:recipe_list')).
+- Fixed: duplicated name cell in each row.
+- Link added: "Imported recipes" -> recipes/imported/.
+- CSS: .chip-row, .chip, .chip.is-on, .chip-count.
+
+Recipe detail (recipe_detail.html):
+- Shows classification_label.
+- "View imported copy" link -> recipes/imported/<pk>/.
+- "Imported from API" recipes: "Customise." link (any logged-in user,
+  creates a separate Customised copy) instead of "Edit recipe".
+  Other recipes: "Edit recipe" for owner/staff, as before.
+- Fixed: missing {% endif %} after the "View imported copy" link
+  (TemplateSyntaxError on line 99).
+
+
+7. USER PROFILE CARDS
+----------------------------------------------------------------------------
+/user/<username>/ (accounts/views.py user_profile):
+- Single "Recipes created" card replaced by three cards, counting the
+  user's own recipes (created_by) in one aggregate query:
+    [Recipes Imported]  [Recipes Customised]  [Recipes Created]
+  ("Created" = User Entry only; previously counted everything.)
+- PROFILE_CARDS = [("imported","Imported"), ("customised","Customised"),
+  ("user","Created")] in accounts/views.py.
+- Each card links to /user/<username>/recipes/?class=<key>.
+
+/user/<username>/recipes/ (user_recipes):
+- Optional ?class= filter; heading e.g. "Recipes Imported by <user>".
+
+
+8. SHARED PAGINATION + IMPORTED EDIT REDIRECT
+----------------------------------------------------------------------------
+Shared pagination template:
+- New templates/includes/pagination.html (page size picker, item count,
+  First / Prev / Page X of Y / Next / Last).
+- Per-page form keeps every current URL filter (q, hide, ...) by looping
+  over request.GET.lists, skipping per_page and page.
+- Optional item_label for the count / aria-label (default "item").
+- Replaces the copied blocks in:
+    ingredient_list.html       item_label="ingredient"
+    recipe_list.html           item_label="recipe"
+    recipe_imported_list.html  item_label="imported recipe"
+
+Edit redirect for "Imported from API" recipes:
+- recipe_edit loads Recipe with select_related("original").
+- If classification == "imported" and original is set, any request to
+  /foods/recipes/<pk>/edit/ (GET or POST) redirects to
+  /foods/recipes/new/?import=<source_ref> (Customise) with an info
+  message; nothing is saved. Runs before the owner/staff check.
+- Imported entries whose stored copy was deleted (original = null)
+  still use the normal owner/staff edit.
+- foods/views.py: added "from django.urls import reverse".
+- RecipeForm.clean ORIGINAL -> CUSTOM switch is now unreachable from the
+  edit page (left in place).
+
+
+OPEN / NOT DONE
+----------------------------------------------------------------------------
+- imported_add uses a GET link (no CSRF protection); a POST form
+  styled as a link was offered as the alternative.
+

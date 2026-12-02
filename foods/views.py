@@ -1,15 +1,21 @@
+import json
 from django.contrib import messages
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_POST 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
-from django.db.models import ProtectedError, Prefetch
+from django.db.models import ProtectedError, Prefetch, Count
+from django.db.models.functions import Lower
 from django.http import JsonResponse
+from django.urls import reverse
+from django.core.paginator import Paginator
+from django.utils.http import url_has_allowed_host_and_scheme
 
-from .forms import IngredientForm, RecipeForm, IngredientLineFormSet, UnitForm
-from .models import Ingredient, Recipe, IngredientFlag, Unit, CategoryFlag, IngredientCategory
+from .forms import IngredientForm, RecipeForm, IngredientLineFormSet, UnitForm, save_mass_weights
+from .models import Ingredient, Recipe, RecipeIngredient, Unit, IngredientCategory, IngredientWeight
+from accounts.models import IngredientFlag, CategoryFlag
 
-from .recipe_apis.api_models import RecipeOriginal
+from .recipe_apis.api_models import RecipeImported
 
 from .recipe_apis.recipeapi_io.api_views import import_initial
 from .recipe_apis.recipeapi_io.recipe_api import RecipeAPIError, source_info, to_form_initial
@@ -17,10 +23,29 @@ from .recipe_apis.recipeapi_io.recipe_api import RecipeAPIError, source_info, to
 from .recipe_apis.local_api import get_original, refresh_original, write_original_recipe
 
 
+# categories left out of the category flag table (lowercase)
+EXCLUDED_CATEGORIES = {"other", "misc", "condiment", "beverage"}
+# page sizes offered on the Ingredients list 
+PAGE_SIZES = (10, 20, 50, 100)
+DEFAULT_PAGE_SIZE = 20
+
+
 # --- UNITS ---
 def _unit_data():
     return [u.as_dict() for u in Unit.objects.all()]
 
+# {"flour": ["cup"], ...}: weights that already have grams, so the form doesn't ask for them
+def _filled_weights():
+    filled = {}
+    rows = IngredientWeight.objects.filter(grams__isnull=False).values_list("ingredient__name", "unit_id")
+    for name, unit in rows:
+        filled.setdefault(name.lower(), []).append(unit)
+    return filled
+
+# textures already used, for the form's suggestions
+def _textures():
+    return (RecipeIngredient.objects.exclude(texture="")
+            .order_by("texture").values_list("texture", flat=True).distinct())
 
 @require_POST
 def unit_add(request):
@@ -36,12 +61,33 @@ def unit_add(request):
 
 
 def _category_flags(user):
-    """{category_id: [CategoryFlag, ...]} for this user; empty when logged out."""
     flags = {}
     if user.is_authenticated:
         for flag in CategoryFlag.objects.filter(user=user):
             flags.setdefault(flag.category_id, []).append(flag)
     return flags
+
+def _shown_categories():
+    return (IngredientCategory.objects
+            .annotate(lower_name=Lower("name"))
+            .exclude(lower_name__in=EXCLUDED_CATEGORIES))
+
+# helpers for pagination and returning to the same list page
+def _page_size(request):
+    try:
+        size = int(request.GET.get('per_page', DEFAULT_PAGE_SIZE))
+    except ValueError:
+        return DEFAULT_PAGE_SIZE
+    return size if size in PAGE_SIZES else DEFAULT_PAGE_SIZE
+
+
+# fallback page is a parameter (ingredients by default, so existing calls don't change)
+def _back_to_list(request, fallback='foods:ingredient_list'):
+    next_url = request.POST.get('next', '')
+    if url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                       require_https=request.is_secure()):
+        return redirect(next_url)
+    return redirect(fallback)
 
 
 # --- INGREDIENT ---
@@ -51,26 +97,26 @@ def ingredient_list(request):
         # check for user auth first, throw them to login page if not
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path())
-        
+
         form = IngredientForm(request.POST)
         if form.is_valid():
             ingredient = form.save()
             messages.success(request, f'Added ingredient "{ingredient.name}".')
-            return redirect('foods:ingredient_list')
+            return redirect(request.get_full_path())
         for errors in form.errors.values():
             for error in errors:
                 messages.error(request, error)
     else:
         form = IngredientForm()
 
+    q = request.GET.get('q', '').strip()
+    per_page = _page_size(request)
 
-    ingredients = Ingredient.objects.prefetch_related('categories')
-
-    # categories with this user's flags
-    category_flags = _category_flags(request.user)
-    categories = list(IngredientCategory.objects.all())
-    for category in categories:
-        category.active_flags = {f.flag_type for f in category_flags.get(category.pk, [])}
+    # only non-excluded categories, stored on ingredient.shown_categories
+    ingredients = Ingredient.objects.prefetch_related(
+        Prefetch('categories', queryset=_shown_categories(), to_attr='shown_categories'))
+    if q:
+        ingredients = ingredients.filter(name__icontains=q)
 
     if request.user.is_authenticated:
         ingredients = ingredients.prefetch_related(Prefetch(
@@ -78,19 +124,36 @@ def ingredient_list(request):
             queryset=IngredientFlag.objects.filter(user=request.user),
             to_attr='my_flags',
         ))
-    for ingredient in ingredients:
+
+    page_obj = Paginator(ingredients, per_page).get_page(request.GET.get('page'))
+
+    for ingredient in page_obj:
         # only this user's flags; logged-out users get none
         ingredient.active_flags = {flag.flag_type for flag in getattr(ingredient, 'my_flags', [])}
         # only flags the category sync made
         ingredient.synced_flags = {flag.flag_type for flag in getattr(ingredient, 'my_flags', [])
                                    if flag.source == IngredientFlag.Source.CATEGORY}
 
-
     return render(request, 'foods/ingredient_list.html', {
-        'ingredients': ingredients,
+        'page_obj': page_obj,
         'form': form,
         'flag_types': IngredientFlag.Type.choices,
-        'categories': categories,          # ← NEW
+        'q': q,
+        'per_page': per_page,
+        'page_sizes': PAGE_SIZES,
+    })
+
+
+def category_list(request):
+    # categories with this user's flags (empty dict when logged out)
+    category_flags = _category_flags(request.user)
+    categories = list(_shown_categories())
+    for category in categories:
+        category.active_flags = {f.flag_type for f in category_flags.get(category.pk, [])}
+
+    return render(request, 'foods/category_list.html', {
+        'categories': categories,
+        'flag_types': IngredientFlag.Type.choices,
     })
 
 @require_POST
@@ -109,10 +172,10 @@ def ingredient_delete(request, pk):
             list(Recipe.objects.filter(ingredients__name=name).values_list('name', flat=True))
             )
         messages.error(request, f"\'{name}\' is used in Recipes: \'{in_use}\'. Cannot delete.")
-        return redirect('foods:ingredient_list')
+        return _back_to_list(request)
 
     messages.success(request, f'Deleted ingredient "{name}".')
-    return redirect('foods:ingredient_list')
+    return _back_to_list(request)
 
 
 # --- Flags ---
@@ -142,7 +205,8 @@ def category_flag_toggle(request, pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'Login required.'}, status=401)
 
-    category = get_object_or_404(IngredientCategory, pk=pk)
+    # excluded categories can't be flagged (404)
+    category = get_object_or_404(_shown_categories(), pk=pk)
     flag_type = request.POST.get('flag_type')
     if flag_type not in IngredientFlag.Type.values:
         return JsonResponse({'error': 'Unknown flag type.'}, status=400)
@@ -158,19 +222,54 @@ def category_flag_toggle(request, pk):
 # --- RECIPE ---
 
 def recipe_list(request):
-    recipes = list(Recipe.objects.all())
-    for recipe in recipes:
-        recipe.user_can_edit = recipe.can_edit(request.user)
-    return render(request, 'foods/recipe_list.html', {
-        'recipes': recipes,
+    q = request.GET.get('q', '').strip()
+    per_page = _page_size(request)
+    hidden = [key for key in request.GET.getlist('hide') if key in Recipe.CLASSIFICATIONS]
+
+    recipes = Recipe.objects.all()
+    if q:
+        recipes = recipes.filter(name__icontains=q)
+
+    # chip counts: everything matching the search, before any chip hides rows
+    counts = recipes.aggregate(**{
+        key: Count('pk', filter=Recipe.classification_filter(key))
+        for key in Recipe.CLASSIFICATIONS
     })
+
+    for key in hidden:
+        recipes = recipes.exclude(Recipe.classification_filter(key))
+
+    page_obj = Paginator(recipes, per_page).get_page(request.GET.get('page'))
+    for recipe in page_obj:
+        recipe.user_can_edit = recipe.can_edit(request.user)
+
+    # each chip links to the current URL with its own class toggled in/out of ?hide=
+    chips = []
+    for key, label in Recipe.CLASSIFICATIONS.items():
+        params = request.GET.copy()
+        params.pop('page', None)
+        params.setlist('hide', [h for h in hidden if h != key] if key in hidden else hidden + [key])
+        chips.append({
+            'key': key, 'label': label, 'count': counts[key],
+            'on': key not in hidden, 'url': '?' + params.urlencode(),
+        })
+
+    return render(request, 'foods/recipe_list.html', {
+        'page_obj': page_obj,
+        'chips': chips,
+        'q': q,
+        'hidden': hidden,
+        'per_page': per_page,
+        'page_sizes': PAGE_SIZES,
+    })
+
 
 
 def recipe_detail(request, pk):
     recipe = get_object_or_404(Recipe.objects.select_related("created_by", "modified_by", "original"), pk=pk)
     # categories is many-to-many; "via" names only the categories the user flagged 
     lines_qs = (recipe.recipeingredient_set.select_related('ingredient', 'unit')
-                .prefetch_related('ingredient__categories'))
+                .prefetch_related('ingredient__categories', 'ingredient__weights'))
 
     if request.user.is_authenticated:
         lines_qs = lines_qs.prefetch_related(Prefetch(
@@ -185,12 +284,14 @@ def recipe_detail(request, pk):
     # only this user's flags; logged-out users get none
     for line in lines:
         line.ingredient_flags = getattr(line.ingredient, 'my_flags', [])
+        line.weights = json.dumps({w.unit_id: w.grams for w in line.ingredient.weights.all()})
+
         for flag in line.ingredient_flags:
             flag.via = (", ".join(c.name for c in line.ingredient.categories.all()
                                   if (c.pk, flag.flag_type) in flagged_categories)
                         if flag.source == IngredientFlag.Source.CATEGORY else "")
 
-    flagged = [line for line in lines if line.ingredient_flags]
+    flagged = list({line.ingredient_id: line for line in lines if line.ingredient_flags}.values())
     return render(request, 'foods/recipe_detail.html', {
         'recipe': recipe,
         'lines': lines,
@@ -204,16 +305,50 @@ def recipe_detail(request, pk):
     })
 
 
+# list of every stored RecipeImported
+def imported_list(request):
+    # server search + pagination
+    q = request.GET.get('q', '').strip()
+    per_page = _page_size(request)
+
+    imports = RecipeImported.objects.all()
+    if q:
+        imports = imports.filter(name__icontains=q)
+
+    page_obj = Paginator(imports, per_page).get_page(request.GET.get('page'))
+    return render(request, 'foods/recipe_imported_list.html', {
+        'page_obj': page_obj,
+        'q': q,
+        'per_page': per_page,
+        'page_sizes': PAGE_SIZES,
+    })
+
+
 # separate page for the original API copy
-def recipe_original(request, pk):
-    original = get_object_or_404(RecipeOriginal, pk=pk)
-    recipe_data, lines, _ = to_form_initial(original.data)
-    return render(request, 'foods/recipe_original.html', {
-        'original': original,
+def recipe_imported(request, pk):
+    imported = get_object_or_404(RecipeImported, pk=pk)
+    recipe_data, lines, _ = to_form_initial(imported.data)
+    return render(request, 'foods/recipe_imported_detail.html', {
+        'imported': imported,
         'recipe_data': recipe_data,
         'lines': lines,
-        'recipes': original.recipes.all(),
+        'in_recipe_list': imported.recipes.filter(type=Recipe.Type.ORIGINAL).exists(),
     })
+
+
+# add a stored import to the recipe list as "Imported from API"
+@login_required
+def imported_add(request, pk):
+    imported = get_object_or_404(RecipeImported, pk=pk)
+    # keep the Recipe so we can redirect to it
+    recipe = imported.recipes.filter(type=Recipe.Type.ORIGINAL).first()
+    if recipe:
+        messages.info(request, f'"{imported.name}" is already in the recipe list.')
+    else:
+        recipe = write_original_recipe(imported, user=request.user)
+        messages.success(request, f'Added "{imported.name}" to the recipe list.')
+    return redirect('foods:recipe_detail', pk=recipe.pk)
+
 
 # recipe_form.html
 @login_required
@@ -235,18 +370,19 @@ def recipe_create(request):
         api_id = request.GET.get("import")
         # unchanged import -> one "original" Recipe per API recipe
         if api_id and form.is_unchanged:
-            original = get_original(api_id)       # stored by import_initial() -> get_recipe() above
+            original = get_original(api_id)  # stored by import_initial() -> get_recipe() above
             if original.recipes.filter(type=Recipe.Type.ORIGINAL).exists():
                 messages.info(request, f'"{original.name}" is already in the recipe list.')
             else:
                 write_original_recipe(original, user=request.user)
                 messages.success(request, f'Added original "{original.name}".')
-                return redirect("foods:recipe_list")
+            save_mass_weights(lines)
+            return redirect("foods:recipe_list")
         else:
-            source = source_info(api_id) if api_id else None   # None -> model default: manual
-            # pass the stored RecipeOriginal
+            source = source_info(api_id) if api_id else None  # None -> model default: manual
             original = get_original(api_id) if api_id else None
             recipe = form.save_with_lines(lines, user=request.user, source=source, original=original)
+            save_mass_weights(lines)
             messages.success(request, f'Added recipe "{recipe.name}".')        
             # if the recipe add came from importing from API, pull them back to the import from API page
             if request.GET.get("import"):
@@ -257,13 +393,20 @@ def recipe_create(request):
         "form": form,
         "lines": lines,
         "all_ingredients": Ingredient.objects.order_by("name"),
+        "all_textures": _textures(),
         "unit_data": _unit_data(),
+        "weight_data": _filled_weights(),
     })
 
 
 @login_required
 def recipe_edit(request, pk):
-    recipe = get_object_or_404(Recipe, pk=pk)
+    recipe = get_object_or_404(Recipe.objects.select_related("original"), pk=pk)
+
+    # imported entries go to Customise instead
+    if recipe.classification == "imported" and recipe.original_id:
+        messages.info(request, "Imported recipes aren't edited directly. Customise it to make your own copy.")
+        return redirect(f"{reverse('foods:recipe_create')}?import={recipe.original.source_ref}")
 
     if not recipe.can_edit(request.user):
         messages.error(request, "You can only edit recipes you added.")
@@ -272,9 +415,11 @@ def recipe_edit(request, pk):
     initial = [
         {
             "name": line.ingredient.name,
-            "quantity": line.display_quantity,
+            "texture": line.texture,
+            "quantity": line.form_quantity,
             "unit": line.unit_id,
             "optional": line.optional,
+            "unit_type": Unit.MASS if line.as_mass else "",
         }
         for line in recipe.recipeingredient_set.select_related("ingredient")
     ]
@@ -283,9 +428,11 @@ def recipe_edit(request, pk):
 
     if request.method == "POST" and all([form.is_valid(), lines.is_valid()]):
         if form.is_unchanged:
+            save_mass_weights(lines)
             messages.info(request, "No changes made.")
             return redirect("foods:recipe_detail", pk=recipe.pk)
         recipe = form.save_with_lines(lines, user=request.user, track_changes=True)
+        save_mass_weights(lines)
         messages.success(request, f'Updated recipe "{recipe.name}".')
         return redirect("foods:recipe_detail", pk=recipe.pk)
     
@@ -295,6 +442,7 @@ def recipe_edit(request, pk):
         "all_ingredients": Ingredient.objects.order_by("name"),
         "recipe": recipe,
         "unit_data": _unit_data(),
+        "weight_data": _filled_weights(),
     })
 
 
@@ -309,19 +457,19 @@ def recipe_delete(request, pk):
     name = recipe.name
     recipe.delete()
     messages.success(request, f'Deleted recipe "{name}".')
-    return redirect('foods:recipe_list')
+    return _back_to_list(request, 'foods:recipe_list')
 
 
 @login_required
-def original_refresh(request, pk):
-    original = get_object_or_404(RecipeOriginal, pk=pk)
+def imported_refresh(request, pk):
+    imported = get_object_or_404(RecipeImported, pk=pk)
     try:
-        updated = refresh_original(original)
+        updated = refresh_original(imported)
     except RecipeAPIError as e:
         messages.error(request, str(e))
     else:
         if updated:
-            messages.success(request, f'Updated "{original.name}" from {original.source_name}.')
+            messages.success(request, f'Updated "{imported.name}" from {imported.source_name}.')
         else:
             messages.info(request, "Already up to date.")
-    return redirect("foods:recipe_original", pk=pk)
+    return redirect("foods:recipe_imported", pk=pk)

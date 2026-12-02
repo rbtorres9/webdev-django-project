@@ -10,13 +10,20 @@
 {% block content %}
   <h1>{{ recipe.name }}</h1>
   <!-- Display Recipe Type -->
-  <p class="hint">{{ recipe.get_type_display }}
+  <p class="hint">{{ recipe.classification_label }}
   <!-- View original link -->
   {% if show_original %}
-    · <a href="{% url 'foods:recipe_original' recipe.original_id %}">View original copy</a>
+    · <a href="{% url 'foods:recipe_imported' recipe.original_id %}">View imported copy</a>
   {% endif %}
   </p>
-  {% if can_edit %}
+  {% if recipe.classification == "imported" %}
+    {% if user.is_authenticated and recipe.original_id %}
+      <p>
+        <a href="{% url 'foods:recipe_create' %}?import={{ recipe.original.source_ref }}">Customise.</a>
+        Click to create your own customised recipe based on this recipe.
+      </p>
+    {% endif %}
+  {% elif can_edit %}
     <p><a href="{% url 'foods:recipe_edit' recipe.pk %}">Edit recipe</a></p>
   {% endif %}
   <p class="hint">
@@ -55,14 +62,20 @@
       <strong>Heads up:</strong> this recipe contains flagged ingredients:
       {% for line in flagged %}
         {{ line.ingredient.name }}{% for flag in line.ingredient_flags %}
-          <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>{% if flag.via %}<span class="flag-badge flag-badge--via">via {{ flag.via }}</span>{% endif %}{% endfor %}{% if not forloop.last %},{% endif %}   {# ← CHANGED: added the via chip #}
+          <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>{% if flag.via %}<span class="flag-badge flag-badge--via">via {{ flag.via }}</span>{% endif %}{% endfor %}{% if not forloop.last %},{% endif %}  
       {% endfor %}
     </div>
   {% endif %}
 
+  <div id="fallback-notice" class="fallback-notice" role="status" hidden>
+    <strong>Estimated:</strong> <span class="fallback-list"></span>.
+    These amounts use a default weight because the real weight for that ingredient isn't set yet.
+  </div>
+
   <fieldset class="unit-toggle">
     <legend>Units</legend>
-    <label><input type="radio" name="units" value="metric" checked> Metric</label>
+    <label><input type="radio" name="units" value="original" checked> Original</label>
+    <label><input type="radio" name="units" value="metric"> Metric</label>
     <label><input type="radio" name="units" value="us"> US</label>
   </fieldset>
   <button type="button" id="reset-units">Reset to original</button>
@@ -70,14 +83,17 @@
   <ul id="ingredient-list" data-recipe="{{ recipe.pk }}">
     {% for line in lines %}
       <li data-line="{{ line.pk }}" data-qty="{{ line.display_quantity }}" data-unit="{{ line.unit_id }}"
+          data-weights="{{ line.weights }}"
+          data-as-mass="{% if line.as_mass %}1{% endif %}"
+          data-name="{{ line.ingredient.name }}"
           {% if line.ingredient_flags %}class="is-flagged"{% endif %}>
         <span class="qty">{{ line.display_quantity }}</span>
         <span class="unit">{{ line.unit.label }}</span>
-        {{ line.ingredient.name }}
+        {{ line.ingredient.name }}{% if line.texture %}, {{ line.texture }}{% endif %}
         {% if line.optional %}<span class="hint">(optional)</span>{% endif %}
         {% for flag in line.ingredient_flags %}
           <span class="flag-badge flag-badge--{{ flag.flag_type }}">{{ flag.get_flag_type_display }}</span>
-          {% if flag.via %}<span class="flag-badge flag-badge--via">via {{ flag.via }}</span>{% endif %}   {# ← NEW #}
+          {% if flag.via %}<span class="flag-badge flag-badge--via">via {{ flag.via }}</span>{% endif %} 
         {% endfor %}
       </li>
     {% empty %}

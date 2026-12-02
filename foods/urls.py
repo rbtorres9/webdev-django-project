@@ -9,6 +9,7 @@ app_name = 'foods'
 urlpatterns = [
     path('', RedirectView.as_view(pattern_name='foods:recipe_list', permanent=False)),
     path('ingredients/', views.ingredient_list, name='ingredient_list'),
+    path('ingredients/categories/', views.category_list, name='category_list'),
     path('ingredients/<int:pk>/delete/', views.ingredient_delete, name='ingredient_delete'),
     path('ingredients/<int:pk>/flag/', views.ingredient_flag_toggle, name='ingredient_flag_toggle'),
     path('categories/<int:pk>/flag/', views.category_flag_toggle, name='category_flag_toggle'),
@@ -23,7 +24,8 @@ urlpatterns = [
     path('recipes/<int:pk>/edit/', views.recipe_edit, name='recipe_edit'),
     path('recipes/<int:pk>/delete/', views.recipe_delete, name='recipe_delete'),
 
-    path('recipes/originals/<int:pk>/', views.recipe_original, name='recipe_original'),
-    path('recipes/originals/<int:pk>/refresh/', views.original_refresh, name='original_refresh'),
-
+    path('recipes/imported/', views.imported_list, name='imported_list'),
+    path('recipes/imported/<int:pk>/', views.recipe_imported, name='recipe_imported'),
+    path('recipes/imported/<int:pk>/add/', views.imported_add, name='imported_add'),
+    path('recipes/imported/<int:pk>/refresh/', views.imported_refresh, name='imported_refresh'),
 ]

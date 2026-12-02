@@ -1,18 +1,18 @@
 /* Navigation */
 
-nav {
+.navbar {
   background: var(--accent);
   padding: 0.75rem 1.5rem;
   display: flex;          /* new: lay the links out in a row */
   align-items: center;    /* new: line up text and button vertically */
 }
-nav a {
+.navbar a {
   color: rgba(255, 255, 255, 0.8);
   margin-right: 1rem;
   text-decoration: none;
 }
 
-nav a[aria-current] {
+.navbar a[aria-current] {
   color: white;
   font-weight: 600;
   border-bottom: 2px solid white;

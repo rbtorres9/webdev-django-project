@@ -59,14 +59,15 @@
 
       <table id="ingredient-lines">
         <thead>
-          <tr><th>Ingredient</th><th>Quantity</th><th>Unit type</th><th>Unit</th><th>Optional</th><th>Remove</th></tr>
+          <tr><th>Ingredient</th><th>Texture</th><th>Quantity</th><th>Unit type</th><th>Unit</th><th>Optional</th><th>Remove</th></tr>
         </thead>
         <tbody>
           {% for line in lines %}
             <tr class="line-row">
               <td>{{ line.name.errors }}{{ line.name }} <span class="hint new-flag"></span></td>
-              <td>{{ line.quantity.errors }}{{ line.quantity }}{{ line.category }}</td>
-              <td><select class="unit-type" aria-label="Unit type"></select></td>
+              <td>{{ line.texture.errors }}{{ line.texture }}</td>
+              <td>{{ line.quantity.errors }}{{ line.quantity }}{{ line.category }}{{ line.grams }}</td>              
+              <td>{{ line.unit_type }}</td>
               <td>{{ line.unit.errors }}{{ line.unit }}</td>
               <td>{{ line.optional }}</td>
               <td>{{ line.DELETE }}</td>
@@ -79,6 +80,7 @@
       <span id="line-msg" class="hint"></span>
 
       {{ unit_data|json_script:"unit-data" }}
+      {{ weight_data|json_script:"weight-data" }}
       <details id="unit-add" data-url="{% url 'foods:unit_add' %}">
         <summary>Unit missing? Add one</summary>
         <label>Name <input type="text" id="new-unit-label" maxlength="16"></label>
@@ -96,8 +98,9 @@
       <template id="line-template">
         <tr class="line-row">
           <td>{{ lines.empty_form.name }} <span class="hint new-flag"></span></td>
-          <td>{{ lines.empty_form.quantity }}{{ lines.empty_form.category }}</td>
-          <td><select class="unit-type" aria-label="Unit type"></select></td>
+          <td>{{ lines.empty_form.texture }}</td>
+          <td>{{ lines.empty_form.quantity }}{{ lines.empty_form.category }}{{ lines.empty_form.grams }}</td>          
+          <td>{{ lines.empty_form.unit_type }}</td>
           <td>{{ lines.empty_form.unit }}</td>
           <td>{{ lines.empty_form.optional }}</td>
           <td><button type="button" class="undo">Undo</button></td>
@@ -109,6 +112,13 @@
           <option value="{{ ing.name }}">
         {% endfor %}
       </datalist>
+      <!-- textures used before -->
+      <datalist id="texture-names">
+        {% for texture in all_textures %}
+          <option value="{{ texture }}">
+        {% endfor %}
+      </datalist>
+
     </fieldset>
 
     <button type="submit">Save</button>

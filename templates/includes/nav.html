@@ -1,5 +1,5 @@
 {% with current=request.path %}
-<nav aria-label="Main Navigation">
+<nav class="navbar" aria-label="Main Navigation">
     <a href="{% url 'foods:recipe_list' %}" {% if "recipes" in current %}aria-current="page" {% endif %}>Recipes</a>
     <a href="{% url 'foods:ingredient_list' %}" {% if "ingredients" in current %}aria-current="page"{% endif %}>Ingredients</a>
 

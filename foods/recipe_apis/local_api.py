@@ -1,18 +1,12 @@
 from django.utils import timezone
 from django.db import transaction
 
-
-
-from .api_models import RecipeOriginal
+from .api_models import RecipeImported
 from .recipeapi_io import recipe_api as remote
 from .recipeapi_io.recipe_api import RecipeAPIError, SOURCE_NAME, to_form_initial, source_info
 
 from ..forms import build_snapshot
 from ..models import Recipe, Ingredient, RecipeIngredient, Unit, IngredientCategory
-
-
-
-
 
 
 def _ref(api_id):
@@ -23,12 +17,11 @@ def _ref(api_id):
 
 
 def get_original(api_id):
-    """The stored RecipeOriginal for this API id, or None."""
-    return RecipeOriginal.objects.filter(source_name=SOURCE_NAME, source_ref=_ref(api_id)).first()
+    return RecipeImported.objects.filter(source_name=SOURCE_NAME, source_ref=_ref(api_id)).first()
 
 
 def save_original(data, api_id):
-    original, _ = RecipeOriginal.objects.get_or_create(
+    original, _ = RecipeImported.objects.get_or_create(
         source_name=SOURCE_NAME,
         source_ref=_ref(api_id),
         defaults={"name": " ".join((data.get("name") or "").split()), "data": data},
@@ -50,7 +43,7 @@ def search_recipes(query, page=1):
     """Local matches first (page 1 only), then recipeapi.io results, each marked local or not."""
     local = []
     if page == 1:
-        local = [o.data for o in RecipeOriginal.objects.filter(source_name=SOURCE_NAME, name__icontains=query)]
+        local = [o.data for o in RecipeImported.objects.filter(source_name=SOURCE_NAME, name__icontains=query)]
 
     try:
         payload = remote.search_recipes(query, page)
@@ -61,7 +54,7 @@ def search_recipes(query, page=1):
         remote_results = [r for r in payload.get("data", []) if str(r.get("id")) not in local_ids]
         results, meta, error = local + remote_results, payload.get("meta", {}), None
 
-    saved_refs = set(RecipeOriginal.objects.filter(
+    saved_refs = set(RecipeImported.objects.filter(
         source_name=SOURCE_NAME,
         source_ref__in=[str(r.get("id")) for r in results],
     ).values_list("source_ref", flat=True))
@@ -71,7 +64,7 @@ def search_recipes(query, page=1):
     return {"data": results, "meta": meta, "error": error}
 
 
-# create/update the "original" Recipe that mirrors a RecipeOriginal
+# create/update the "original" Recipe that mirrors a RecipeImported
 def write_original_recipe(original, user=None):
     recipe_initial, line_initial, _ = to_form_initial(original.data)
     with transaction.atomic():

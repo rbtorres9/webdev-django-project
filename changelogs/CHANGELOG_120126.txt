@@ -1,0 +1,252 @@
+CHANGELOG - webdev-django-project
+Date: 2026-12-01
+
+
+1. Ingredient categories from API imports
+-----------------------------------------
+Problem
+  Importing a recipe without changes saved it through write_original_recipe(),
+  which ignored each ingredient's "category" from the API. No categories were
+  ever created.
+
+Changes
+  - foods/recipe_apis/local_api.py: write_original_recipe() assigns the API
+    category to each ingredient through IngredientCategory.from_label().
+  - forms.py save_with_lines() already did this for edited imports.
+  - Backfill: a one-off `python manage.py shell` snippet assigns categories
+    to existing ingredients from the stored RecipeOriginal data. Safe to run
+    more than once.
+
+
+2. IngredientCategory <-> Ingredient is now many-to-many
+--------------------------------------------------------
+An ingredient can belong to several categories (e.g. Butter: dairy, fat).
+
+  models.py
+    - IngredientCategory.ingredients = ManyToManyField("Ingredient",
+      related_name="categories", blank=True)
+        dairy.ingredients.all()   -> ingredients in the category
+        butter.categories.all()   -> categories of an ingredient
+    - Removed Ingredient.category (ForeignKey) and the Ingredient.save()
+      override that applied category flags.
+    - CategoryFlag.set_flag(): uses ingredient__categories. Unflagging a
+      category no longer removes an ingredient's flag while another category
+      the user still flags (same flag type) covers that ingredient.
+    - CategoryFlag.apply_to(ingredient_ids, category_ids) replaces
+      apply_to_ingredient().
+    - New m2m_changed receiver apply_category_flags(): when an ingredient
+      joins a category (from either side), users' flags for that category
+      are applied. Removals do not remove flags (same as before).
+
+  admin.py
+    - IngredientAdmin: "Categories" column (category_list), list_filter on
+      categories, prefetch_related.
+    - IngredientCategoryAdmin: autocomplete_fields = ["ingredients"].
+      Category membership is edited from the category page. Don't use an
+      inline for it: inlines skip the m2m_changed signal.
+
+  views.py
+    - ingredient_list: prefetch_related("categories").
+    - recipe_detail: prefetches categories; the "via" badge names only the
+      categories the user actually flagged.
+
+  templates
+    - ingredient_list.html: "(via ...)" hint lists all the ingredient's
+      categories; unused data-category-id removed.
+
+  forms.py / local_api.py
+    - API category added with category.ingredients.add(ingredient).
+
+  Fix-ups for code still using the old ForeignKey
+    - local_api.py: removed the leftover ingredient.category_id block
+      (AttributeError on /foods/recipes/new/).
+    - special_utils/recipe_to_json.py: export writes
+      "categories": ["dairy", ...] instead of "category".
+    - special_utils/json_views.py: prefetch
+      "recipeingredient_set__ingredient__categories".
+
+  Query examples
+    Ingredient.objects.filter(categories__name__iexact="other")
+    Ingredient.objects.filter(categories__isnull=True)
+
+
+3. Category exclusion list (flag table)
+---------------------------------------
+  - models.py: EXCLUDED_CATEGORIES = {"other"} and
+    IngredientCategory.flaggable() (all categories not on the list,
+    case-insensitive).
+  - views.py ingredient_list: the category flag table uses flaggable().
+  - views.py category_flag_toggle: looks the category up in flaggable(), so
+    a request to flag an excluded category gets a 404.
+  - Excluded categories still exist and still hold ingredients.
+
+
+4. Ingredients can be listed more than once in a recipe
+-------------------------------------------------------
+  - models.py: removed RecipeIngredient constraint
+    unique_recipe_ingredient.
+  - forms.py: removed the formset clean() that rejected duplicate names.
+  - recipe_api.py to_form_initial(): no longer skips repeated API
+    ingredients ("listed twice; kept the first one").
+  - recipe_form.js refresh(): only the "(new)" label remains; the
+    "listed more than once" warning is gone.
+  - views.py recipe_detail: the "Heads up" flagged list names each
+    ingredient once.
+
+
+5. Ingredient weights (volume <-> mass)
+---------------------------------------
+IngredientWeight (models.py)
+  - ingredient (FK, CASCADE, related_name="weights")
+  - unit (FK to Unit, CASCADE): volume units only (clean() checks this)
+  - grams (FloatField, optional, min 0.01). Empty means "not set yet",
+    and the recipe page uses a default weight.
+  - Unique per (ingredient, unit). __str__: "1 cup Flour = 120 g" or
+    "= not set".
+  - Alter IngredientWeight.grams to allow empty values.
+
+Admin
+  - IngredientWeight has its own admin page, like Units: list
+    (ingredient, unit, grams), grams editable in the list, unit filter,
+    search by ingredient name, ingredient autocomplete; the unit dropdown
+    lists only volume units.
+  - IngredientAdmin shows a read-only "Weights" summary column
+    ("cup = 120 g", "tbsp = ?"). The inline was removed.
+
+
+6. Mass entry with tsp / tbsp / cup
+-----------------------------------
+Recipe form (create and edit)
+  - "Unit type" is a real form field (IngredientLineForm.unit_type,
+    rendered by Django, class "unit-type").
+  - Choosing Mass also lists tsp, tbsp, cup (MASS_VOLUME_EXTRAS in units.js,
+    MASS_VOLUME_UNITS in models.py; keep the two in sync).
+  - recipe_form.js setupRow(): only guesses the type from the unit when no
+    type was submitted, so the server's value is kept after errors and on
+    the edit page.
+
+Saving
+  - RecipeIngredient.as_mass (BooleanField): true when a line was entered
+    as Mass with tsp/tbsp/cup.
+  - forms.py is_mass_line(unit_type, unit): the shared rule.
+  - build_snapshot() includes as_mass, so switching a line between Volume
+    and Mass counts as a change. On an API import, that saves it as a
+    custom recipe.
+  - save_mass_weights(lines): for each Mass + tsp/tbsp/cup line, creates
+    an IngredientWeight row (ingredient + unit) with empty grams if none
+    exists. Called after every save path in recipe_create and recipe_edit,
+    including unchanged imports and "No changes made".
+  - recipe_edit initial: unit_type = "mass" for as_mass lines, so they
+    reopen as Mass.
+
+Recipe page (recipe_detail.js)
+  - data-weights on each line: {"cup": 120, "tbsp": null, ...}.
+  - Grams per mL comes from the largest volume unit with a filled weight.
+    An exact weight for the shown unit wins (e.g. Butter tbsp = 14).
+  - Fallback: DEFAULT_GRAMS = { tsp: 5, tbsp: 15, cup: 240 } in units.js
+    when no weight is filled in; other units fall back to 1 g per mL.
+  - Weighed lines (g/kg/oz/lb) offer tsp/tbsp/cup (current system only;
+    cup is US-only in the Unit table) when the ingredient has any weight
+    row.
+  - tsp/tbsp/cup lines offer g/kg or oz/lb when the ingredient has any
+    weight row.
+  - Lines entered as Mass (data-as-mass="1") list only weight units and
+    open on the best-fitting one, e.g. "1 cup" Parsley -> "240 g".
+
+
+7. Pop-up for missing grams on save
+-----------------------------------
+  - On submit, each Mass + tsp/tbsp/cup line gets a browser prompt():
+      "How many grams is 1 cup of Parsley?
+       Leave empty to use the default (240 g)."
+    It asks only when the ingredient is new or has no filled weight at all
+    (any filled volume weight lets the page work the unit out, so no
+    prompt).
+  - Invalid input asks again; Cancel or empty means use the fallback.
+    Repeated ingredient + unit lines are asked once.
+  - The answer goes into a hidden field (IngredientLineForm.grams).
+    save_mass_weights() stores it only if that weight's grams are still
+    empty; values set in the admin are never overwritten.
+  - views.py _filled_weights() passes {"flour": ["cup"], ...} to the form
+    as JSON "weight-data".
+
+
+8. "Estimated" notice on the recipe page
+----------------------------------------
+  - recipe_detail.html: <div id="fallback-notice" class="fallback-notice"
+    role="status" hidden>, plus data-name on each ingredient line.
+  - recipe_detail.js fallbackUnit() / updateFallbackNotice(): lists each
+    ingredient currently shown using a default weight, e.g.
+      "Estimated: Parsley (1 cup ≈ 240 g)."
+    Updates on load, unit dropdown changes, Metric/US/Original and Reset.
+  - flags.css: .fallback-notice (blue information box).
+  - Fix: the notice showed "undefined" until data-name was added to the
+    <li>.
+
+
+9. "Original" unit system on the recipe page
+--------------------------------------------
+  - New radio button: Original / Metric / US. Original is checked by
+    default.
+  - Original shows each line in its saved unit (scaled by Serves); the
+    unit dropdowns are disabled in this mode.
+  - loadPrefs() accepts "original" as a saved system.
+  - "Reset to original" now returns to Original, the original servings
+    and the saved units, and clears saved preferences.
+  - Browsers that already saved Metric/US for a recipe keep that until
+    the reader picks Original or presses Reset.
+
+
+10. Texture on recipe ingredients
+---------------------------------
+  - models.py: RecipeIngredient.preparation renamed to texture
+    (CharField, 50, optional). Migration: answer "y" to the rename
+    question.
+  - forms.py: IngredientLineForm.texture (free text; suggestions from a
+    <datalist> of textures already used); clean_texture() trims spaces
+    and lowercases; included in build_snapshot().
+  - views.py: _textures() for suggestions; texture in recipe_edit initial.
+  - recipe_form.html: "Texture" column after Ingredient, in both saved
+    lines and the new-row template.
+  - recipe_form.js: Enter in a texture box adds a row instead of
+    submitting.
+  - recipe_detail.html: shows "Butter, melted".
+  - Export JSON: "texture" per ingredient.
+  - No separate table; the API doesn't send textures.
+
+
+11. Fractions in ingredient quantities
+--------------------------------------
+  - utils.py:
+      parse_quantity("1 1/2" | "1½" | "1/2" | "1.5") -> Decimal("1.500")
+      format_fraction(Decimal("1.500")) -> "1 1/2"
+    Halves, thirds, quarters and eighths, within 0.005.
+  - forms.py: quantity is a text box (CharField) with clean_quantity()
+    -> Decimal; same 100000 limit as the database column.
+    build_snapshot() reads quantities with parse_quantity().
+  - models.py: DECIMAL_UNITS = ("g", "kg", "ml", "l");
+    RecipeIngredient.form_quantity (fraction text for the edit form).
+  - views.py recipe_edit: initial quantity uses form_quantity.
+  - recipe_detail.js formatAmount(): shows 1½, ⅓, ¾ ... except for
+    DECIMAL_UNITS (units.js; keep in sync with models.py).
+  - Still stored with 3 decimals: 1/3 = 0.333, displayed as ⅓;
+    3 × 0.333 = 0.999, displayed as 1.
+
+
+
+CONSTANTS KEPT IN TWO PLACES (Python and JavaScript)
+----------------------------------------------------
+  MASS_VOLUME_UNITS (models.py)  <->  MASS_VOLUME_EXTRAS (units.js)
+  DECIMAL_UNITS     (models.py)  <->  DECIMAL_UNITS      (units.js)
+
+
+KNOWN BEHAVIORS / NOTES
+-----------------------
+  - Lines saved before as_mass existed open as Volume; set them to Mass
+    and save once.
+  - "all-purpose flour" and "Flour" are separate ingredients with
+    separate weights.
+  - Changing a line's unit type or texture on an API import saves it as a
+    custom recipe instead of the original.
+  - Removing an ingredient from a category does not remove category flags
+    that were already applied to it.

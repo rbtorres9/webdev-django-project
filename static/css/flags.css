@@ -30,3 +30,11 @@
 .category-table { margin-bottom: 1.5rem; }
 
 .flag-badge--via { background: #fff; border-color: #ccc; color: #666; font-style: italic; }
+
+.fallback-notice {
+  background: #eef4fb;
+  border: 1px solid #b6cde8;
+  color: #1d4870;
+  padding: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}

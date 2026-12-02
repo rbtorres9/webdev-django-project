@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}{{ recipe_data.name }} (imported){% endblock %}
+
+{% block content %}
+  <h1>{{ recipe_data.name }}</h1>
+  <p class="hint">
+    Imported from {{ imported.source_name }} (#{{ imported.source_ref }})
+    · last updated {{ imported.fetched_at|date:"M j, Y, g:i A" }}
+    {% if user.is_authenticated %}
+      · <a href="{% url 'foods:imported_refresh' imported.pk %}" rel="nofollow">Check API for update</a>
+  </p>
+
+    {% if not in_recipe_list %}
+      <p>
+        This recipe is not on recipe list yet. 
+        <a href="{% url 'foods:imported_add' imported.pk %}" rel="nofollow">Add to recipe list</a>
+      </p>
+    {% endif %}
+
+    <p>
+      <a href="{% url 'foods:recipe_create' %}?import={{ imported.source_ref }}">Customise.</a>
+      Click to create your own customised recipe based on this recipe.
+    </p>
+  {% endif %}
+
+  <h2>Description</h2>
+  <p>{{ recipe_data.description }}</p>
+  <p>Serves {{ recipe_data.servings }}</p>
+
+  <h2>Ingredients</h2>
+  <ul>
+    {% for ing in lines %}
+      <li>{{ ing.quantity }} {{ ing.unit }} {{ ing.name }}{% if ing.optional %} <span class="hint">(optional)</span>{% endif %}</li>
+    {% empty %}
+      <li>None listed.</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Instructions</h2>
+  <pre>{{ recipe_data.instructions }}</pre>
+
+{% endblock %}

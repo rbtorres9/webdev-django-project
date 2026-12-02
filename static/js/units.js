@@ -42,3 +42,12 @@ for (const sys of Object.values(SYSTEMS)) {
 
 // Unit type dropdown in the recipe form: value -> label
 const UNIT_TYPES = { mass: "Mass", volume: "Volume", count: "Count" };
+
+const MASS_VOLUME_EXTRAS = ["tsp", "tbsp", "cup"];
+
+// default fallback values for mass tsp/tbsp/cup to g
+const DEFAULT_GRAMS = { tsp: 5, tbsp: 15, cup: 240 };
+
+
+// units shown as decimals, not fractions (keep in sync with models.py)
+const DECIMAL_UNITS = ["g", "kg", "ml", "l"];

@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Imported Recipes{% endblock %}
+{% block content %}
+  <h1>Imported Recipes</h1>
+  <p class="hint">Every recipe copy stored from an API, including ones only previewed during Import.</p>
+  {% if user.is_authenticated %}
+    <p><a href="{% url 'foods:recipe_import' %}">+ Import from API</a></p>
+  {% endif %}
+
+  <!-- search submits ?q=, keeps page size -->
+  <form method="get" class="search-function">
+    <input id="search" name="q" value="{{ q }}" placeholder="Search imported recipes" autocomplete="off">
+    <input type="hidden" name="per_page" value="{{ per_page }}">
+    <button type="submit">Search</button>
+  </form>
+
+  {% if q %}
+    <p class="search-status">
+      <a href="{% querystring q=None page=None %}" class="back-link">&larr; Back to all imported</a>
+      <span>Results for "{{ q }}"</span>
+    </p>
+  {% endif %}
+
+  <table>
+    {% for imported in page_obj %}
+      <tr>
+        <td><a href="{% url 'foods:recipe_imported' imported.pk %}">{{ imported.name }}</a></td>
+      </tr>
+    {% empty %}
+      <tr><td>{% if q %}No imported recipes match "{{ q }}".{% else %}No imported recipes yet.{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+
+  <!-- shared pagination -->
+  {% include "includes/pagination.html" with item_label="imported recipe" %}
+
+  <a href="{% url 'foods:recipe_list' %}">&larr; All recipes</a>
+{% endblock %}

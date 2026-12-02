@@ -1,7 +1,7 @@
 from django.db import models
 
 # local store of original API recipes
-class RecipeOriginal(models.Model):
+class RecipeImported(models.Model):
     source_name = models.CharField(max_length=100)       # "recipeapi.io"
     source_ref = models.CharField(max_length=50)         # id on that API
     name = models.CharField(max_length=150)              # copied out of data, for local search

@@ -20,7 +20,8 @@
     const type = row.querySelector('select.unit-type').value;
     const unit = row.querySelector('select[name$="-unit"]');
     const current = unit.value;
-    const keys = Object.keys(FORM_UNITS).filter(k => FORM_UNITS[k].dim === type);
+    let keys = Object.keys(FORM_UNITS).filter(k => FORM_UNITS[k].dim === type);
+    if (type === 'mass') keys = keys.concat(MASS_VOLUME_EXTRAS.filter(k => FORM_UNITS[k]));
     unit.replaceChildren(
       new Option('---', ''),
       ...keys.map(k => new Option(FORM_UNITS[k].label, k))
@@ -28,15 +29,11 @@
     unit.value = keys.includes(current) ? current : '';
   }
 
-  // Fill a row's unit type dropdown and pre-select it from the row's current unit
+  // Django fills the type options; only pre-select when nothing was chosen
   function setupRow(row) {
     const type = row.querySelector('select.unit-type');
     const unit = row.querySelector('select[name$="-unit"]');
-    type.replaceChildren(
-      new Option('---', ''),
-      ...Object.entries(UNIT_TYPES).map(([value, label]) => new Option(label, value))
-    );
-    type.value = FORM_UNITS[unit.value]?.dim || '';
+    if (!type.value) type.value = FORM_UNITS[unit.value]?.dim || '';
     fillUnits(row);
   }
 
@@ -44,20 +41,13 @@
     return [...tbody.querySelectorAll('input[name$="-name"]')];
   }
 
-  // Mark new names and warn about duplicates (the server still enforces it).
+  // Mark names that aren't in the ingredient list yet.
   function refresh() {
-    const seen = new Set();
-    let dup = '';
     for (const input of nameInputs()) {
-      const name = norm(input.value);
-      const key = name.toLowerCase();
+      const key = norm(input.value).toLowerCase();
       const flag = input.closest('tr').querySelector('.new-flag');
       if (flag) flag.textContent = key && !known.has(key) ? '(new)' : '';
-      if (!key) continue;
-      if (seen.has(key)) dup = name;
-      seen.add(key);
     }
-    msg.textContent = dup ? `"${dup}" is listed more than once.` : '';
   }
 
   function addRow() {
@@ -73,7 +63,7 @@
 
   // Enter in an ingredient name adds a new row instead of submitting the recipe.
   tbody.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.matches('input[name$="-name"]')) {
+    if (e.key === 'Enter' && e.target.matches('input[name$="-name"], input[name$="-texture"]')) {
       e.preventDefault();
       addRow();
     }
@@ -156,6 +146,44 @@
     });
   }
 
+
+  // --- ADDED: on save, ask for missing tsp/tbsp/cup -> g weights ---
+  const recipeForm = document.getElementById('recipe-form');
+  const weightEl = document.getElementById('weight-data');
+  const FILLED = (weightEl && JSON.parse(weightEl.textContent)) || {};
+
+  // Ask once; returns the grams as text, or '' to use the fallback
+  function askGrams(name, unitKey) {
+    const label = FORM_UNITS[unitKey].label;
+    const fallback = DEFAULT_GRAMS[unitKey] ?? UNITS[unitKey].base;
+    const note = `Leave empty to use the default (${fallback} g).`;
+    let question = `How many grams is 1 ${label} of ${name}?\n${note}`;
+    while (true) {
+      const answer = prompt(question, '');
+      if (answer === null || answer.trim() === '') return '';    // Cancel or empty -> fallback
+      const n = Number(answer.trim());
+      if (n > 0) return String(n);
+      question = `Please enter a number above 0.\nGrams in 1 ${label} of ${name}?\n${note}`;
+    }
+  }
+
+  recipeForm.addEventListener('submit', () => {
+    const asked = {};                                    // same ingredient + unit on two lines: ask once
+    for (const row of tbody.querySelectorAll('tr.line-row')) {
+      if (row.querySelector('input[name$="-DELETE"]')?.checked) continue;
+      const name = norm(row.querySelector('input[name$="-name"]').value);
+      const type = row.querySelector('select.unit-type').value;
+      const unitKey = row.querySelector('select[name$="-unit"]').value;
+      const grams = row.querySelector('input[name$="-grams"]');
+      if (!name || !grams || grams.value) continue;
+      if (type !== 'mass' || !MASS_VOLUME_EXTRAS.includes(unitKey)) continue;
+      if ((FILLED[name.toLowerCase()] || []).length) continue;
+
+      const key = `${name.toLowerCase()}|${unitKey}`;
+      if (!(key in asked)) asked[key] = askGrams(name, unitKey);
+      grams.value = asked[key];
+    }
+  });
 
   tbody.querySelectorAll('tr.line-row').forEach(setupRow);
 

@@ -194,16 +194,13 @@ def to_form_initial(data):
         "servings": data.get("servings") or 1,
     }
 
-    lines, warnings, seen = [], [], set()
+    lines, warnings = [], []
     known = _known_units()
     for item in data.get("ingredients") or []:
         name = " ".join((item.get("name") or "").split())
         if not name:
             continue
-        if name.lower() in seen:
-            warnings.append(f'"{name}" was listed twice; kept the first one.')
-            continue
-        seen.add(name.lower())
+
 
         quantity, unit, unit_warnings, new_unit = convert_unit(item.get("quantity"), item.get("unit"), known)
         warnings += [f"{name}: {w}" for w in unit_warnings]

@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Ingredient Categories{% endblock %}
+{% block scripts %}
+  {% if user.is_authenticated %}
+    <script src="{% static 'js/ingredient_flag.js' %}"></script>
+  {% endif %}
+{% endblock %}
+{% block content %}
+  <div class="page-header">
+    <h1>Ingredient Categories</h1>
+  </div>
+
+  <p><a href="{% url 'foods:ingredient_list' %}" class="back-link">&larr; Back to ingredients</a></p>
+
+  {% if user.is_authenticated %}
+    {% csrf_token %}
+    <p class="search-status"><span>Flagging a category flags all its ingredients. You can untick single ingredients on the Ingredients page.</span></p>
+  {% else %}
+    <p class="search-status"><span><a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Log in</a> to flag categories.</span></p>
+  {% endif %}
+
+  <table class="ingredient-table category-table">
+    {% for category in categories %}
+      <tr {% if user.is_authenticated %}data-flag-url="{% url 'foods:category_flag_toggle' category.pk %}"
+          data-category="{{ category.pk }}"{% endif %}
+          class="{% for flag_type in category.active_flags %}flag-{{ flag_type }} {% endfor %}">
+        <td>{{ category.name|capfirst }}</td>
+        {% if user.is_authenticated %}
+          <td class="flag-cell">
+            {% for value, label in flag_types %}
+              <label class="flag-toggle-label">
+                <input type="checkbox" class="flag-toggle" data-flag_type="{{ value }}"
+                       {% if value in category.active_flags %}checked{% endif %}>
+                {{ label }}
+              </label>
+            {% endfor %}
+          </td>
+        {% endif %}
+      </tr>
+    {% empty %}
+      <tr><td>No categories yet.</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

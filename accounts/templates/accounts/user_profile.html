@@ -9,12 +9,12 @@
   <p>{% if profile_user.is_staff %}admin{% else %}user{% endif %}</p>
  
 
-  {% with count=profile_user.recipes_added %}
   <div class="card-grid">
-    <a class="stat-card" href="{% url 'user_recipes' profile_user.username %}">
-      <span class="stat-card-number">{{ count }}</span>
-      <span class="stat-card-label">Recipe{{ count|pluralize }} created</span>
-    </a>
+    {% for card in cards %}
+      <a class="stat-card" href="{% url 'user_recipes' profile_user.username %}?class={{ card.key }}">
+        <span class="stat-card-number">{{ card.count }}</span>
+        <span class="stat-card-label">Recipe{{ card.count|pluralize }} {{ card.label }}</span>
+      </a>
+    {% endfor %}
   </div>
-  {% endwith %}
 {% endblock %}

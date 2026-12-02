@@ -2,7 +2,7 @@
 {% block title %}{{ profile_user.username }}'s recipes{% endblock %}
 {% block content %}
   <p><a href="{% url 'user_profile' profile_user.username %}">&larr; {{ profile_user.username }}</a></p>
-  <h1>Recipes by {{ profile_user.username }}</h1>
+  <h1>Recipes {% if kind_label %}{{ kind_label }} {% endif %}by {{ profile_user.username }}</h1>
 
   <table>
     {% for recipe in recipes %}

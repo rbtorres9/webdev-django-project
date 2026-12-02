@@ -5,6 +5,8 @@
 
 const ingredientList = document.getElementById("ingredient-list");
 const STORAGE_KEY = `recipe-units-${ingredientList.dataset.recipe}`;
+const ORIGINAL = "original";
+
 
 // Empty prefs: chosen system, serving count, per-row unit choices for each system
 function freshPrefs(sys) {
@@ -15,7 +17,9 @@ function freshPrefs(sys) {
 function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && SYSTEMS[saved.system] && saved.units?.metric && saved.units?.us) {
+    // "original" is also a valid saved system 
+    const validSystem = SYSTEMS[saved?.system] || saved?.system === ORIGINAL;
+    if (saved && validSystem && saved.units?.metric && saved.units?.us) {
       return saved;
     }
   } catch (e) {}
@@ -61,6 +65,27 @@ function formatQty(n) {
   return String(Number(n.toFixed(2)));
 }
 
+// 1.5 -> "1½", 0.333 -> "⅓"; metric units and other amounts stay decimal
+const FRACTION_GLYPHS = { "1/2": "½", "1/3": "⅓", "2/3": "⅔", "1/4": "¼", "3/4": "¾",
+                          "1/8": "⅛", "3/8": "⅜", "5/8": "⅝", "7/8": "⅞" };
+
+function formatAmount(n, unitKey) {
+  if (DECIMAL_UNITS.includes(unitKey)) return formatQty(n);
+  const whole = Math.floor(n);
+  const rest = n - whole;
+  for (const d of [2, 3, 4, 8]) {
+    const num = Math.round(rest * d);
+    if (num === 0 && !whole) continue;               // e.g. 0.004: don't show "0"
+    if (Math.abs(rest - num / d) <= 0.005) {
+      if (num === 0) return String(whole);
+      if (num === d) return String(whole + 1);       // 0.999 -> "1"
+      const glyph = FRACTION_GLYPHS[`${num}/${d}`];
+      return whole ? `${whole}${glyph}` : glyph;
+    }
+  }
+  return formatQty(n);
+}
+
 // A row's original amount (scaled) converted to grams or mL
 function baseQty(li) {
   return parseFloat(li.dataset.qty) * factor * UNITS[li.dataset.unit].base;
@@ -75,6 +100,53 @@ function bestUnit(amount, candidates) {
   return pick;
 }
 
+// weights come from IngredientWeight rows
+// This row's ingredient weights: { unit code: grams in 1 of that unit }, read once per row
+function rowWeights(li) {
+  if (!li._weights) {
+    try { li._weights = JSON.parse(li.dataset.weights || "{}"); } catch (e) { li._weights = {}; }
+  }
+  return li._weights;
+}
+
+// Grams in 1 mL, from the largest volume unit that has a weight; null when there is none
+function gramsPerMl(li) {
+  const volume = Object.entries(rowWeights(li))
+    .filter(([key, grams]) => UNITS[key]?.dim === "volume" && grams > 0)
+    .sort(([a], [b]) => UNITS[b].base - UNITS[a].base);
+  return volume.length ? volume[0][1] / UNITS[volume[0][0]].base : null;
+}
+
+// empty weights fall back to DEFAULT_GRAMS; volume rows can show mass too
+// True when the ingredient has any weight row (filled in or not)
+function hasWeights(li) {
+  return Object.keys(rowWeights(li)).length > 0;
+}
+
+// Grams in 1 of a volume unit for this row's ingredient
+function gramsIn(li, key) {
+  const exact = rowWeights(li)[key];
+  if (exact > 0) return exact;                        // filled in for this unit
+  const gpm = gramsPerMl(li);
+  if (gpm) return UNITS[key].base * gpm;              // worked out from another filled-in unit
+  return DEFAULT_GRAMS[key] ?? UNITS[key].base;       // fallback (or 1 g per mL)
+}
+
+// Size of 1 `key` in the row's base amount (grams for mass rows, mL for volume rows)
+function unitSize(li, key) {
+  const unit = UNITS[key];
+  const stored = li.dataset.unit;
+  if (unit.dim === UNITS[stored].dim) return unit.base;
+  if (UNITS[stored].dim === "mass") return gramsIn(li, key);       // tsp/tbsp/cup on a mass row
+  const gramsPerMlHere = gramsIn(li, stored) / UNITS[stored].base;  // g/oz on a volume row
+  return unit.base / gramsPerMlHere;
+}
+
+// Mass lines (as_mass) 
+// True when the line was entered as Mass with tsp/tbsp/cup
+function isMassLine(li) {
+  return li.dataset.asMass === "1" && UNITS[li.dataset.unit]?.dim === "volume";
+}
 
 // --- ROWS ---
 
@@ -88,6 +160,7 @@ function setupRow(li) {
     prefs.units[system][li.dataset.line] = select.value;
     savePrefs();
     updateQty(li);
+    updateFallbackNotice();
   });
   li.querySelector(".unit").replaceWith(select);
 }
@@ -97,16 +170,39 @@ function fillOptions(li) {
   const select = li.querySelector("select.unit");
   if (!select) return;
   const stored = li.dataset.unit;
-  const list = SYSTEMS[system][UNITS[stored].dim];
-  select.replaceChildren(...list.options.map((key) => new Option(UNITS[key].label, key)));
+  // Original mode: only the saved unit, locked
+  select.disabled = system === ORIGINAL;
+  if (system === ORIGINAL) {
+    select.replaceChildren(new Option(UNITS[stored].label, stored));
+    select.value = stored;
+    return;
+  }
+  // Mass lines list only weight units, picked by their weight in grams 
+  const massLine = isMassLine(li);
+  const list = SYSTEMS[system][massLine ? "mass" : UNITS[stored].dim];
+  // any weight row -> mass rows get tsp/tbsp/cup, tsp/tbsp/cup rows get g/oz
+  let extras = [];
+  if (!massLine && hasWeights(li)) {
+    if (UNITS[stored].dim === "mass") {
+      extras = MASS_VOLUME_EXTRAS.filter((key) => SYSTEMS[system].volume.options.includes(key));
+    } else if (MASS_VOLUME_EXTRAS.includes(stored)) {
+      extras = SYSTEMS[system].mass.options;
+    }
+  }
+  const options = [...list.options, ...extras];
+  select.replaceChildren(...options.map((key) => new Option(UNITS[key].label, key)));
 
   const saved = prefs.units[system][li.dataset.line];
-  if (list.options.includes(saved)) {
+  // amount used for the automatic pick: grams for Mass lines, otherwise grams or mL as before
+  const autoAmount = massLine
+    ? parseFloat(li.dataset.qty) * factor * gramsIn(li, stored)
+    : baseQty(li);
+  if (options.includes(saved)) {
     select.value = saved;                                  // user's saved choice
-  } else if (list.options.includes(stored)) {
+  } else if (options.includes(stored)) {
     select.value = stored;                                 // original unit
   } else {
-    select.value = bestUnit(baseQty(li), list.auto);       // best automatic fit
+    select.value = bestUnit(autoAmount, list.auto);        // best automatic fit
   }
 }
 
@@ -114,9 +210,37 @@ function fillOptions(li) {
 function updateQty(li) {
   const select = li.querySelector("select.unit");
   const qty = select
-    ? baseQty(li) / UNITS[select.value].base
+    ? baseQty(li) / unitSize(li, select.value)
     : parseFloat(li.dataset.qty) * factor;
-  li.querySelector(".qty").textContent = formatQty(qty);
+  const unitKey = select ? select.value : li.dataset.unit;
+  li.querySelector(".qty").textContent = formatAmount(qty, unitKey);
+}
+
+
+// Notice for amounts that use DEFAULT_GRAMS
+// The tsp/tbsp/cup unit whose default weight this row is using right now, or null
+function fallbackUnit(li) {
+  const select = li.querySelector("select.unit");
+  if (!select || gramsPerMl(li)) return null;                // no dropdown, or a real weight is set
+  const stored = li.dataset.unit;
+  const shown = select.value;
+  if (UNITS[shown].dim === UNITS[stored].dim) return null;   // no weight <-> volume conversion
+  return UNITS[stored].dim === "volume" ? stored : shown;    // the volume unit being converted
+}
+
+// Show or hide the notice, listing each ingredient and default once
+function updateFallbackNotice() {
+  const notice = document.getElementById("fallback-notice");
+  if (!notice) return;
+  const items = new Set();
+  rows.forEach((li) => {
+    const key = fallbackUnit(li);
+    if (!key) return;
+    const grams = DEFAULT_GRAMS[key] ?? UNITS[key].base;
+    items.add(`${li.dataset.name} (1 ${UNITS[key].label} ≈ ${formatQty(grams)} g)`);
+  });
+  notice.querySelector(".fallback-list").textContent = [...items].join(", ");
+  notice.hidden = items.size === 0;
 }
 
 
@@ -129,6 +253,7 @@ function renderAll() {
     fillOptions(li);
     updateQty(li);
   });
+  updateFallbackNotice();
 }
 
 rows.forEach(setupRow);
@@ -161,13 +286,13 @@ servesInput.addEventListener("change", () => {
   }
 });
 
-// Reset to original data: Metric, stored units, original servings
+// Reset goes to Original (saved units) with the original servings
 document.getElementById("reset-units").addEventListener("click", () => {
-  prefs = freshPrefs("metric");
-  system = "metric";
+  prefs = freshPrefs(ORIGINAL);
+  system = ORIGINAL;
   factor = 1;
   servesInput.value = servesInput.dataset.servings;
   clearPrefs();
-  document.querySelector('input[name="units"][value="metric"]').checked = true;
+  document.querySelector(`input[name="units"][value="${ORIGINAL}"]`).checked = true;
   renderAll();
 });

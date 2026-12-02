@@ -29,6 +29,7 @@ def recipes_to_json(recipes):
             "ingredients": [
                 {
                     "name": line.ingredient.name,
+                    "texture": line.texture,
                     "categories": [c.name for c in line.ingredient.categories.all()],
                     "quantity": _number(line.quantity),
                     "unit": line.unit_id,

@@ -1,0 +1,36 @@
+<!-- Page size picker + page links. Needs: page_obj, per_page, page_sizes. Optional: item_label -->
+<div class="pagination">
+  <form method="get" class="per-page">
+    <!-- carry every current filter (q, hide, ...) except the page size and page number -->
+    {% for key, values in request.GET.lists %}
+      {% if key != "per_page" and key != "page" %}
+        {% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      {% endif %}
+    {% endfor %}
+    <label>Show
+      <select name="per_page" onchange="this.form.submit()">
+        {% for size in page_sizes %}
+          <option value="{{ size }}" {% if size == per_page %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+      per page
+    </label>
+    <noscript><button type="submit">Go</button></noscript>
+  </form>
+
+  <span>{{ page_obj.paginator.count }} {{ item_label|default:"item" }}{{ page_obj.paginator.count|pluralize }}</span>
+
+  {% if page_obj.has_other_pages %}
+    <nav class="pager" aria-label="{{ item_label|default:'item'|capfirst }} pages">
+      {% if page_obj.has_previous %}
+        <a href="{% querystring page=1 %}">&laquo; First</a>
+        <a href="{% querystring page=page_obj.previous_page_number %}">&lsaquo; Prev</a>
+      {% endif %}
+      <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a href="{% querystring page=page_obj.next_page_number %}">Next &rsaquo;</a>
+        <a href="{% querystring page=page_obj.paginator.num_pages %}">Last &raquo;</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+</div>

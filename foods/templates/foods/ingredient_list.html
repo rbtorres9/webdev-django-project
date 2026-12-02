@@ -2,13 +2,14 @@
 {% load static %}
 {% block title %}Ingredient List{% endblock %}
 {% block scripts %}
-  <script src="{% static 'js/ingredient_flag.js' %}"></script>
-  <script src="{% static 'js/search.js' %}"></script>
+  {% if user.is_authenticated %}
+    <script src="{% static 'js/ingredient_flag.js' %}"></script>
+  {% endif %}
 {% endblock %}
 {% block content %}
   <div class="page-header">
     <h1>Ingredient List</h1>
-    
+
     <!-- Auth required component -->
     {% if user.is_authenticated %}
       <form method="post" class="inline-form">
@@ -17,47 +18,27 @@
           <button type="submit">Add</button>
       </form>
     {% endif %}
-    
-    <div class="search-function">
-      <input id="search" placeholder="Search ingredients" autocomplete="off">
-      <button id="search-clear" type="button">Clear</button>
-    </div>
+
+    <!-- search submits ?q= to the server, keeps page size -->
+    <form method="get" class="search-function">
+      <input id="search" name="q" value="{{ q }}" placeholder="Search ingredients" autocomplete="off">
+      <input type="hidden" name="per_page" value="{{ per_page }}">
+      <button type="submit">Search</button>
+    </form>
   </div>
+
+  <p><a href="{% url 'foods:category_list' %}">Categories &rarr;</a></p>
 
   {% if q %}
     <p class="search-status">
-      <a href="{% url 'foods:ingredient_list' %}" class="back-link">&larr; Back to all ingredients</a>
+      <!-- back link keeps page size, drops search and page -->
+      <a href="{% querystring q=None page=None %}" class="back-link">&larr; Back to all ingredients</a>
       <span>Results for "{{ q }}"</span>
     </p>
   {% endif %}
 
-  <!-- category flags (per user, so logged-in only) -->
-  {% if user.is_authenticated and categories %}
-    <h2>Categories</h2>
-    <table class="ingredient-table category-table">
-      {% for category in categories %}
-        <tr data-flag-url="{% url 'foods:category_flag_toggle' category.pk %}"
-            data-category="{{ category.pk }}"
-            class="{% for flag_type in category.active_flags %}flag-{{ flag_type }} {% endfor %}">
-          <td>{{ category.name|capfirst }}</td>
-          <td class="flag-cell">
-            {% for value, label in flag_types %}
-              <label class="flag-toggle-label">
-                <input type="checkbox" class="flag-toggle" data-flag_type="{{ value }}"
-                       {% if value in category.active_flags %}checked{% endif %}>
-                {{ label }}
-              </label>
-            {% endfor %}
-          </td>
-        </tr>
-      {% endfor %}
-    </table>
-    <h2>Ingredients</h2>
-  {% endif %}
-
-
   <table class="ingredient-table">
-    {% for ingredient in ingredients %}
+    {% for ingredient in page_obj %}
       <tr data-flag-url="{% url 'foods:ingredient_flag_toggle' ingredient.pk %}"
           data-name="{{ ingredient.name|lower }}"
           data-ingredient-id="{{ ingredient.pk }}"
@@ -72,15 +53,15 @@
                     {% if value in ingredient.active_flags %}checked{% endif %}>
               {{ label }}
               <!-- shown when the category has this flag  -->
-              {% if ingredient.categories.all %}
+              {% if ingredient.shown_categories %}
                 <span class="inherited-hint" data-flag_type="{{ value }}"
-                      {% if value not in ingredient.synced_flags %}hidden{% endif %}>(via {{ ingredient.categories.all|join:", " }})</span>
+                      {% if value not in ingredient.synced_flags %}hidden{% endif %}>(via {{ ingredient.shown_categories|join:", " }})</span>
               {% endif %}
             </label>
           {% endfor %}
         </td>
         {% endif %}
-        
+
         <td>
           <!-- Auth required component -->
           {% if user.is_authenticated %}
@@ -88,17 +69,18 @@
                 action="{% url 'foods:ingredient_delete' ingredient.pk %}"
                 onsubmit="return confirm('Delete {{ ingredient.name|escapejs }}?');">
             {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
               <button type="submit">Delete</button>
           </form>
           {% endif %}
         </td>
-
-
       </tr>
     {% empty %}
-      <tr><td>No ingredients found.</td></tr>
+      <tr><td>{% if q %}No ingredients match "{{ q }}".{% else %}No ingredients found.{% endif %}</td></tr>
     {% endfor %}
-    <tr id="search-no-match" hidden><td>No ingredients match for "<span></span>".</td></tr>
-
   </table>
+
+  <!-- shared pagination -->
+  {% include "includes/pagination.html" with item_label="ingredient" %}
+
 {% endblock %}

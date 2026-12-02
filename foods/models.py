@@ -1,17 +1,22 @@
 from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.conf import settings
 from django.db.models import Q
 from django.db.models.signals import m2m_changed
 from django.dispatch import receiver
 
+from accounts.models import CategoryFlag
 
-from .utils import format_instruction_list, unwrap_json_string
-from .recipe_apis.api_models import RecipeOriginal
+from .utils import format_instruction_list, unwrap_json_string, format_fraction
+from .recipe_apis.api_models import RecipeImported
 
-# categories left out of the category flag table (lowercase)
-EXCLUDED_CATEGORIES = {"other", "misc", "condiments"}
+# volume units that can be picked under "Mass" on the recipe form (keep in sync with units.js)
+MASS_VOLUME_UNITS = ("tsp", "tbsp", "cup")
+# units shown as decimals, not fractions (keep in sync with units.js)
+DECIMAL_UNITS = ("g", "kg", "ml", "l")
+
 
 
 class IngredientCategory(models.Model):
@@ -66,87 +71,6 @@ class Ingredient(models.Model):
         return self.name
 
 
-class IngredientFlag(models.Model):
-    class Type(models.TextChoices):
-        ALLERGY = "allergy", "Allergy"
-        RESTRICTION = "restriction", "Restriction"
-        DISLIKE = "dislike", "Dislike"
-
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ingredient_flags")
-    ingredient = models.ForeignKey("Ingredient", on_delete=models.CASCADE, related_name="flags")
-    flag_type = models.CharField(max_length=12, choices=Type.choices)
-
-    class Source(models.TextChoices):
-        USER = "user", "Set by user"
-        CATEGORY = "category", "From category"
-
-    source = models.CharField(max_length=8, choices=Source.choices, default=Source.USER)
-    created = models.DateTimeField(auto_now_add=True)
-
-
-    class Meta:
-        ordering = ["flag_type"]
-        constraints = [
-            models.UniqueConstraint(fields=["user", "ingredient", "flag_type"], name="unique_user_ingredient_flag"),
-        ]
-
-    def __str__(self):
-        return f"{self.user}: {self.ingredient.name} ({self.get_flag_type_display()})"
-
-
-class CategoryFlag(models.Model):
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="category_flags")
-    category = models.ForeignKey("IngredientCategory", on_delete=models.CASCADE, related_name="flags")
-    flag_type = models.CharField(max_length=12, choices=IngredientFlag.Type.choices)
-    created = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["flag_type"]
-        constraints = [
-            models.UniqueConstraint(fields=["user", "category", "flag_type"], name="unique_user_category_flag"),
-        ]
-
-    def __str__(self):
-        return f"{self.user}: {self.category.name} ({self.get_flag_type_display()})"
-
-    # categories is many-to-many; don't unflag ingredients another flagged category still covers
-    @classmethod
-    def set_flag(cls, user, category, flag_type, active):
-        flags = IngredientFlag.objects.filter(user=user, flag_type=flag_type, ingredient__categories=category)
-        with transaction.atomic():
-            if active:
-                cls.objects.get_or_create(user=user, category=category, flag_type=flag_type)
-                already = flags.values_list("ingredient_id", flat=True)
-                new = list(category.ingredients.exclude(pk__in=already))
-                IngredientFlag.objects.bulk_create(
-                    [IngredientFlag(user=user, ingredient=i, flag_type=flag_type,
-                                    source=IngredientFlag.Source.CATEGORY) for i in new],
-                    ignore_conflicts=True,
-                )
-                return [i.pk for i in new]
-
-            cls.objects.filter(user=user, category=category, flag_type=flag_type).delete()
-            # other categories this user still flags with the same type
-            still_flagged = cls.objects.filter(user=user, flag_type=flag_type).values("category")
-            synced = (flags.filter(source=IngredientFlag.Source.CATEGORY)
-                           .exclude(ingredient__categories__in=still_flagged))
-            ids = list(synced.values_list("ingredient_id", flat=True))
-            synced.delete()
-            return ids
-
-    # give users' category flags to newly categorised ingredients.
-    # one of the two lists always has a single id (see the receiver below), so every pair is a real link
-    @classmethod
-    def apply_to(cls, ingredient_ids, category_ids):
-        IngredientFlag.objects.bulk_create(
-            [IngredientFlag(user_id=f.user_id, ingredient_id=i, flag_type=f.flag_type,
-                            source=IngredientFlag.Source.CATEGORY)
-             for f in cls.objects.filter(category_id__in=category_ids)
-             for i in ingredient_ids],
-            ignore_conflicts=True,
-        )
-
-
 class Recipe(models.Model):
     name = models.CharField(max_length=150)
     description = models.TextField(blank=True)
@@ -168,7 +92,7 @@ class Recipe(models.Model):
                                     on_delete=models.SET_NULL, related_name="recipes_modified")
                                     
     # my_app Recipe then reference originals stored data
-    original = models.ForeignKey(RecipeOriginal, null=True, blank=True,
+    original = models.ForeignKey(RecipeImported, null=True, blank=True,
                                  on_delete=models.SET_NULL, related_name="recipes")
 
 
@@ -207,6 +131,35 @@ class Recipe(models.Model):
         if self.source == self.Source.MANUAL:
             return self.get_source_display()
         return self.source_name or self.get_source_display()
+
+    CLASSIFICATIONS = {
+        "imported": "Imported from API",
+        "customised": "Customised",
+        "user": "User Entry",
+    }
+
+
+    @property
+    def classification(self):
+        if self.type == self.Type.ORIGINAL:
+            return "imported"
+        if self.source == self.Source.FROM_API:
+            return "customised"
+        return "user"
+
+    @property
+    def classification_label(self):
+        return self.CLASSIFICATIONS[self.classification]
+
+    # the same three classes as database filters (keep in sync with classification)
+    @classmethod
+    def classification_filter(cls, key):
+        return {
+            "imported": Q(type=cls.Type.ORIGINAL),
+            "customised": Q(type=cls.Type.CUSTOM, source=cls.Source.FROM_API),
+            "user": Q(type=cls.Type.CUSTOM) & ~Q(source=cls.Source.FROM_API),
+        }[key]
+
 
     def apply_json_paste(self):
         self.name = unwrap_json_string(self.name)
@@ -267,25 +220,54 @@ class Unit(models.Model):
         }
 
 
+#  weight of 1 unit of an ingredient (e.g. 1 cup flour = 120 g) 
+class IngredientWeight(models.Model):
+    ingredient = models.ForeignKey("Ingredient", on_delete=models.CASCADE, related_name="weights")
+    unit = models.ForeignKey("Unit", on_delete=models.CASCADE, related_name="ingredient_weights")
+    grams = models.FloatField(null=True, blank=True, validators=[MinValueValidator(0.01)])
+
+    class Meta:
+        ordering = ["unit__order"]
+        constraints = [
+            models.UniqueConstraint(fields=["ingredient", "unit"], name="unique_ingredient_unit_weight"),
+        ]
+
+    def __str__(self):
+        grams = f"{self.grams:g} g" if self.grams is not None else "not set"
+        return f"1 {self.unit.label} {self.ingredient.name} = {grams}"
+
+    def clean(self):
+        super().clean()
+        if self.unit_id and self.unit.dim != Unit.VOLUME:
+            raise ValidationError({"unit": "Pick a volume unit (tsp, tbsp, cup, mL…)."})
+
+
 class RecipeIngredient(models.Model):
     recipe = models.ForeignKey("Recipe", on_delete=models.CASCADE)
     ingredient = models.ForeignKey("Ingredient", on_delete=models.PROTECT)
     quantity = models.DecimalField(max_digits=8, decimal_places=3)
 
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, db_column="unit")
-    preparation = models.CharField(max_length=50, blank=True)
+    texture = models.CharField(max_length=50, blank=True)
 
     optional = models.BooleanField(default=False)
+    as_mass = models.BooleanField(default=False)
 
     @property
     def display_quantity(self):
         return format(self.quantity.normalize(), "f")
 
+    # "1 1/2" for the edit form; metric weights/volumes stay decimal ---
+    @property
+    def form_quantity(self):
+        if self.unit_id in DECIMAL_UNITS:
+            return self.display_quantity
+        return format_fraction(self.quantity)
+
+
     class Meta:
         ordering = ["id"]
-        constraints = [
-            models.UniqueConstraint(fields=["recipe", "ingredient"], name="unique_recipe_ingredient"),
-        ]
+
 
 
 
@@ -298,3 +280,5 @@ def apply_category_flags(sender, instance, action, pk_set, **kwargs):
         CategoryFlag.apply_to(pk_set, [instance.pk])
     else:                                            # butter.categories.add(dairy, fat)
         CategoryFlag.apply_to([instance.pk], pk_set)
+
+
