@@ -9,7 +9,7 @@ def recipe_export(request):
     recipes = (
         Recipe.objects
         .select_related("original")
-        .prefetch_related("recipeingredient_set__ingredient")
+        .prefetch_related("recipeingredient_set__ingredient__categories")
     )
     response = HttpResponse(recipes_to_json(recipes), content_type="application/json; charset=utf-8")
     filename = f"recipes-{timezone.localdate():%Y-%m-%d}.json"

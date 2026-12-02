@@ -24,13 +24,17 @@ class RecipeOriginalAdmin(admin.ModelAdmin):
 @admin.register(Ingredient)
 class IngredientAdmin(admin.ModelAdmin):
     search_fields = ["name"]
-    list_display = ["name", "category", "base_list"]
-    list_filter = ["category"]
-    autocomplete_fields = ["category"]
+    # categories is many-to-many
+    list_display = ["name", "category_list", "base_list"]
+    list_filter = ["categories"]
     filter_horizontal = ["base"]
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related("category").prefetch_related("base")
+        return super().get_queryset(request).prefetch_related("categories", "base")
+
+    @admin.display(description="Categories")
+    def category_list(self, obj):
+        return ", ".join(c.name for c in obj.categories.all()) or "-"
 
     @admin.display(description="Base")
     def base_list(self, obj):
@@ -39,6 +43,8 @@ class IngredientAdmin(admin.ModelAdmin):
 @admin.register(IngredientCategory)
 class IngredientCategoryAdmin(admin.ModelAdmin):
     search_fields = ["name"]
+    autocomplete_fields = ["ingredients"]
+
 
 @admin.register(IngredientFlag)
 class IngredientFlagAdmin(admin.ModelAdmin):

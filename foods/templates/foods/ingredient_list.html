@@ -61,7 +61,6 @@
       <tr data-flag-url="{% url 'foods:ingredient_flag_toggle' ingredient.pk %}"
           data-name="{{ ingredient.name|lower }}"
           data-ingredient-id="{{ ingredient.pk }}"
-          data-category-id="{{ ingredient.category_id|default:'' }}"
           class="search-row {% for flag_type in ingredient.active_flags %}flag-{{ flag_type }} {% endfor %}">
         <td>{{ ingredient.name }}</td>
         <!-- Auth required component -->
@@ -73,9 +72,9 @@
                     {% if value in ingredient.active_flags %}checked{% endif %}>
               {{ label }}
               <!-- shown when the category has this flag  -->
-              {% if ingredient.category %}
+              {% if ingredient.categories.all %}
                 <span class="inherited-hint" data-flag_type="{{ value }}"
-                      {% if value not in ingredient.synced_flags %}hidden{% endif %}>(via {{ ingredient.category.name }})</span>
+                      {% if value not in ingredient.synced_flags %}hidden{% endif %}>(via {{ ingredient.categories.all|join:", " }})</span>
               {% endif %}
             </label>
           {% endfor %}

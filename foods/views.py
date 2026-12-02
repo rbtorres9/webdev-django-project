@@ -64,7 +64,7 @@ def ingredient_list(request):
         form = IngredientForm()
 
 
-    ingredients = Ingredient.objects.select_related('category')
+    ingredients = Ingredient.objects.prefetch_related('categories')
 
     # categories with this user's flags
     category_flags = _category_flags(request.user)
@@ -168,8 +168,9 @@ def recipe_list(request):
 
 def recipe_detail(request, pk):
     recipe = get_object_or_404(Recipe.objects.select_related("created_by", "modified_by", "original"), pk=pk)
-    # also load each ingredient's category
-    lines_qs = recipe.recipeingredient_set.select_related('ingredient', 'ingredient__category', 'unit')
+    # categories is many-to-many; "via" names only the categories the user flagged 
+    lines_qs = (recipe.recipeingredient_set.select_related('ingredient', 'unit')
+                .prefetch_related('ingredient__categories'))
 
     if request.user.is_authenticated:
         lines_qs = lines_qs.prefetch_related(Prefetch(
@@ -178,12 +179,16 @@ def recipe_detail(request, pk):
             to_attr='my_flags',
         ))
     lines = list(lines_qs)
+    flagged_categories = (set(CategoryFlag.objects.filter(user=request.user)
+                              .values_list("category_id", "flag_type"))
+                          if request.user.is_authenticated else set())
     # only this user's flags; logged-out users get none
     for line in lines:
         line.ingredient_flags = getattr(line.ingredient, 'my_flags', [])
         for flag in line.ingredient_flags:
-            flag.via = (line.ingredient.category.name
-                        if flag.source == IngredientFlag.Source.CATEGORY and line.ingredient.category_id else "")
+            flag.via = (", ".join(c.name for c in line.ingredient.categories.all()
+                                  if (c.pk, flag.flag_type) in flagged_categories)
+                        if flag.source == IngredientFlag.Source.CATEGORY else "")
 
     flagged = [line for line in lines if line.ingredient_flags]
     return render(request, 'foods/recipe_detail.html', {

@@ -138,9 +138,9 @@ class RecipeForm(forms.ModelForm):
                     Ingredient.objects.filter(name__iexact=data["name"]).first()
                     or Ingredient.objects.create(name=data["name"])
                 )
-                if not ingredient.category_id and data.get("category"):
-                    ingredient.category = IngredientCategory.from_label(data["category"])
-                    ingredient.save(update_fields=["category"])
+                if data.get("category"):
+                    IngredientCategory.from_label(data["category"]).ingredients.add(ingredient)
+
 
                 RecipeIngredient.objects.create(
                     recipe=recipe,

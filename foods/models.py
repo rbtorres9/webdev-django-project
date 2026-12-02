@@ -3,11 +3,21 @@ from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.db.models import Q
+from django.db.models.signals import m2m_changed
+from django.dispatch import receiver
+
+
 from .utils import format_instruction_list, unwrap_json_string
 from .recipe_apis.api_models import RecipeOriginal
 
+# categories left out of the category flag table (lowercase)
+EXCLUDED_CATEGORIES = {"other", "misc", "condiments"}
+
+
 class IngredientCategory(models.Model):
     name = models.CharField(max_length=50)
+    ingredients = models.ManyToManyField("Ingredient", blank=True, related_name="categories")
+
 
     class Meta:
         ordering = ["name"]
@@ -36,9 +46,7 @@ class IngredientCategory(models.Model):
 
 class Ingredient(models.Model):
     name = models.CharField(max_length=100)
-    # category = dairy, gluten, etc
-    category = models.ForeignKey("IngredientCategory", null=True, blank=True,
-                                 on_delete=models.SET_NULL, related_name="ingredients")
+
     # base = the ingredient a larger ingredient contains
     # e.g. coconut ice cream contains coconut, milk, etc
     base = models.ManyToManyField("self", symmetrical=False, blank=True, related_name="used_in")
@@ -57,14 +65,6 @@ class Ingredient(models.Model):
     def __str__(self):
         return self.name
 
-    # when an ingredient is categorised, it auto flags (when present) on user's flag settings
-    def save(self, *args, **kwargs):
-        old_category_id = None
-        if self.pk:
-            old_category_id = Ingredient.objects.filter(pk=self.pk).values_list("category_id", flat=True).first()
-        super().save(*args, **kwargs)
-        if self.category_id and self.category_id != old_category_id:
-            CategoryFlag.apply_to_ingredient(self)
 
 class IngredientFlag(models.Model):
     class Type(models.TextChoices):
@@ -109,9 +109,10 @@ class CategoryFlag(models.Model):
     def __str__(self):
         return f"{self.user}: {self.category.name} ({self.get_flag_type_display()})"
 
+    # categories is many-to-many; don't unflag ingredients another flagged category still covers
     @classmethod
     def set_flag(cls, user, category, flag_type, active):
-        flags = IngredientFlag.objects.filter(user=user, flag_type=flag_type, ingredient__category=category)
+        flags = IngredientFlag.objects.filter(user=user, flag_type=flag_type, ingredient__categories=category)
         with transaction.atomic():
             if active:
                 cls.objects.get_or_create(user=user, category=category, flag_type=flag_type)
@@ -125,17 +126,23 @@ class CategoryFlag(models.Model):
                 return [i.pk for i in new]
 
             cls.objects.filter(user=user, category=category, flag_type=flag_type).delete()
-            synced = flags.filter(source=IngredientFlag.Source.CATEGORY)
+            # other categories this user still flags with the same type
+            still_flagged = cls.objects.filter(user=user, flag_type=flag_type).values("category")
+            synced = (flags.filter(source=IngredientFlag.Source.CATEGORY)
+                           .exclude(ingredient__categories__in=still_flagged))
             ids = list(synced.values_list("ingredient_id", flat=True))
             synced.delete()
             return ids
 
+    # give users' category flags to newly categorised ingredients.
+    # one of the two lists always has a single id (see the receiver below), so every pair is a real link
     @classmethod
-    def apply_to_ingredient(cls, ingredient):
+    def apply_to(cls, ingredient_ids, category_ids):
         IngredientFlag.objects.bulk_create(
-            [IngredientFlag(user_id=f.user_id, ingredient=ingredient, flag_type=f.flag_type,
+            [IngredientFlag(user_id=f.user_id, ingredient_id=i, flag_type=f.flag_type,
                             source=IngredientFlag.Source.CATEGORY)
-             for f in cls.objects.filter(category_id=ingredient.category_id)],
+             for f in cls.objects.filter(category_id__in=category_ids)
+             for i in ingredient_ids],
             ignore_conflicts=True,
         )
 
@@ -281,3 +288,13 @@ class RecipeIngredient(models.Model):
         ]
 
 
+
+# when an ingredient joins a category, apply users' flags for that category 
+@receiver(m2m_changed, sender=IngredientCategory.ingredients.through)
+def apply_category_flags(sender, instance, action, pk_set, **kwargs):
+    if action != "post_add" or not pk_set:
+        return
+    if isinstance(instance, IngredientCategory):     # dairy.ingredients.add(milk, butter)
+        CategoryFlag.apply_to(pk_set, [instance.pk])
+    else:                                            # butter.categories.add(dairy, fat)
+        CategoryFlag.apply_to([instance.pk], pk_set)
