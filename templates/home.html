@@ -8,6 +8,8 @@
     <h2>This web application allows users to find, discover, and customise recipes.</h2>
     <h3>Create your own recipe list, from fetching from recipeapi.io, manual-input, or creating your own version of existing recipes from the API or other users.</h3>
     <p>View Recipes available from Recipe link on top left.</p>
-    <p><a href="/accounts/login">Login</a> or <a href="accounts/register">Sign up</a>.</p>
+    {% if not user.is_authenticated %}
+        <p><a href="/accounts/login">Login</a> or <a href="accounts/register">Sign up</a>.</p>
+    {% endif %}
 </section>
 {% endblock %}

@@ -1,16 +1,76 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}{{ saved_list.name }}{% endblock %}
+{% block scripts %}
+  <script src="{% static 'js/bulk_delete.js' %}" defer></script>
+  <script src="{% static 'js/list_rename.js' %}" defer></script>
+{% endblock %}
 {% block content %}
   <p><a href="{% url 'saved_lists' profile_user.username %}">&larr; {{ profile_user.username }}'s saved lists</a></p>
-  <h1>{{ saved_list.name }}</h1>
+
+  <!-- title with inline rename -->
+  <div class="list-title">
+    <h1 data-rename="view">{{ saved_list.name }}</h1>
+    {% if is_owner %}
+      <button type="button" class="link-btn" data-rename="edit">Rename</button>
+      <form method="post" action="{% url 'accounts:saved_list_rename' saved_list.pk %}"
+            class="rename-form" data-rename="form" hidden>
+        {% csrf_token %}
+        <input type="text" name="name" value="{{ saved_list.name }}" maxlength="100" required
+               aria-label="List name">
+        <button type="submit">Save</button>
+        <button type="button" data-rename="cancel">Cancel</button>
+      </form>
+    {% endif %}
+  </div>
+
+  <!-- owner-only remove form wraps the table -->
+  {% if is_owner %}
+  <form method="post" action="{% url 'accounts:saved_list_remove_recipes' saved_list.pk %}"
+        class="bulk-delete" data-verb="Remove" data-noun="recipe">
+    {% csrf_token %}
+  {% endif %}
 
   <table>
     {% for recipe in recipes %}
       <tr>
+        {% if is_owner %}
+          <td class="bulk-col">
+            <input type="checkbox" name="ids" value="{{ recipe.pk }}" data-label="{{ recipe.name }}"
+                   aria-label="Select {{ recipe.name }}">
+          </td>
+        {% endif %}
         <td><a href="{% url 'foods:recipe_detail' recipe.pk %}">{{ recipe.name }}</a></td>
       </tr>
     {% empty %}
       <tr><td>No recipes in this list yet.</td></tr>
     {% endfor %}
   </table>
+
+  {% if is_owner %}
+    {% if recipes %}
+      <div class="bulk-controls" data-bulk="controls" hidden>
+        <label class="bulk-all"><input type="checkbox" data-bulk="all"> Select all</label>
+        <button type="button" data-bulk="confirm" disabled>Confirm</button>
+        <button type="button" data-bulk="cancel">Cancel</button>
+      </div>
+
+      <div class="bulk-actions">
+        <button type="button" class="link-btn" data-bulk="start" aria-pressed="false">Remove recipes</button>
+      </div>
+    {% endif %}
+
+    <dialog class="save-dialog" data-bulk="dialog" aria-labelledby="bulk-title">
+      <div class="save-dialog-body">
+        <h2 id="bulk-title" data-bulk="summary"></h2>
+        <ul data-bulk="names"></ul>
+        <p class="hint">They're only removed from "{{ saved_list.name }}". The recipes themselves aren't deleted.</p>
+        <div class="save-dialog-actions">
+          <button type="button" data-bulk="back">Cancel</button>
+          <button type="submit" class="danger-btn">Remove</button>
+        </div>
+      </div>
+    </dialog>
+  </form>
+  {% endif %}
 {% endblock %}

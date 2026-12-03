@@ -1,12 +1,30 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}{{ profile_user.username }}'s saved lists{% endblock %}
+{% block scripts %}
+  <script src="{% static 'js/bulk_delete.js' %}" defer></script>
+  <script src="{% static 'js/list_create.js' %}" defer></script>
+{% endblock %}
 {% block content %}
   <p><a href="{% url 'user_profile' profile_user.username %}">&larr; {{ profile_user.username }}</a></p>
   <h1>Saved lists by {{ profile_user.username }}</h1>
 
+  <!-- form opens BEFORE the table so the checkboxes belong to it  -->
+  {% if is_owner %}
+  <form method="post" action="{% url 'accounts:saved_lists_delete' %}"
+        class="bulk-delete" data-verb="Delete" data-noun="list">
+    {% csrf_token %}
+  {% endif %}
+
   <table>
     {% for saved_list in lists %}
       <tr>
+        {% if is_owner %}
+          <td class="bulk-col">
+            <input type="checkbox" name="ids" value="{{ saved_list.pk }}" data-label="{{ saved_list.name }}"
+                   aria-label="Select {{ saved_list.name }}">
+          </td>
+        {% endif %}
         <td><a href="{% url 'saved_list_detail' profile_user.username saved_list.pk %}">{{ saved_list.name }}</a></td>
         <td>{{ saved_list.recipe_count }} recipe{{ saved_list.recipe_count|pluralize }}</td>
       </tr>
@@ -14,4 +32,50 @@
       <tr><td>No saved lists yet.</td></tr>
     {% endfor %}
   </table>
+
+  <!-- select controls above the action bar -->
+  {% if is_owner %}
+    {% if lists %}
+      <div class="bulk-controls" data-bulk="controls" hidden>
+        <label class="bulk-all"><input type="checkbox" data-bulk="all"> Select all</label>
+        <button type="button" data-bulk="confirm" disabled>Confirm</button>
+        <button type="button" data-bulk="cancel">Cancel</button>
+      </div>
+    {% endif %}
+
+    <div class="bulk-actions">
+      <button type="button" class="link-btn" data-create="open" aria-haspopup="dialog">Create list</button>
+      {% if lists %}
+        <button type="button" class="link-btn" data-bulk="start" aria-pressed="false">Delete lists</button>
+      {% endif %}
+    </div>
+
+  <!-- confirmation popup + close the form -->
+    <dialog class="save-dialog" data-bulk="dialog" aria-labelledby="bulk-title">
+      <div class="save-dialog-body">
+        <h2 id="bulk-title" data-bulk="summary"></h2>
+        <ul data-bulk="names"></ul>
+        <p class="hint">The lists are deleted. The recipes in them are not. This can't be undone.</p>
+        <div class="save-dialog-actions">
+          <button type="button" data-bulk="back">Cancel</button>
+          <button type="submit" class="danger-btn">Delete</button>
+        </div>
+      </div>
+    </dialog>
+  </form>
+
+  <!-- Create list popup (its own form, outside the delete form) -->
+    <dialog class="save-dialog" id="create-dialog" aria-labelledby="create-title">
+      <form method="post" action="{% url 'accounts:saved_list_create' %}" class="save-dialog-body">
+        {% csrf_token %}
+        <h2 id="create-title">Create list</h2>
+        <input type="text" name="name" class="dialog-input" maxlength="100" required
+               placeholder="List name" aria-label="List name">
+        <div class="save-dialog-actions">
+          <button type="submit">Create</button>
+          <button type="button" data-create="cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
 {% endblock %}

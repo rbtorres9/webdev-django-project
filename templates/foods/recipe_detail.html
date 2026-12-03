@@ -20,23 +20,34 @@
 
    <!-- Save to list menu  -->
   {% if user.is_authenticated %}
-    <div class="save-menu" id="save-menu" data-recipe="{{ recipe.pk }}"
-         data-create-url="{% url 'accounts:saved_list_create' %}">
-      {% csrf_token %}
-      <button type="button" id="save-open" class="link-btn" aria-haspopup="dialog">
-        {% if in_any_list %}&check; Saved{% else %}+ Save{% endif %}
-      </button>
+    <div class="save-menu" id="save-menu">
+      <button type="button" id="save-open" class="link-btn" aria-haspopup="dialog">+ Save</button>
+      <span id="saved-in" class="hint" data-all-url="{% url 'saved_lists' user.username %}">
+        {% if saved_in %}
+          Saved in
+          {% for saved_list in saved_in|slice:":3" %}
+            <a href="{% url 'saved_list_detail' user.username saved_list.pk %}">{{ saved_list.name }}</a>{% if not forloop.last %}, {% else %}. {% endif %}
+          {% endfor %}
+          {% if saved_in|length > 3 %}
+          and 
+          <a href="{% url 'saved_lists' user.username %}">
+            {{ saved_in|length|add:"-3" }} more.
+          </a>
+          {% endif %}
+        {% endif %}
+      </span>
 
       <dialog id="save-dialog" class="save-dialog" aria-labelledby="save-dialog-title">
-        <div class="save-dialog-body">
+        <form id="save-form" class="save-dialog-body" method="post"
+              action="{% url 'accounts:recipe_saved_lists' recipe.pk %}">
+          {% csrf_token %}
           <h2 id="save-dialog-title">Save to list</h2>
 
           <ul id="save-lists" class="save-lists">
             {% for saved_list in my_lists %}
-              <li>
+              <li data-name="{{ saved_list.name }}">
                 <label>
-                  <input type="checkbox" class="save-toggle"
-                         data-url="{% url 'accounts:saved_list_toggle' saved_list.pk %}"
+                  <input type="checkbox" name="lists" value="{{ saved_list.pk }}"
                          {% if saved_list.has_recipe %}checked{% endif %}>
                   {{ saved_list.name }}
                 </label>
@@ -49,14 +60,15 @@
 
           <div class="save-new">
             <input type="text" id="new-list-name" maxlength="100" placeholder="New list name">
-            <button type="button" id="new-list-btn">Create &amp; save</button>
+            <button type="button" id="new-list-btn">Create</button>
           </div>
           <p id="save-error" class="save-error" role="alert" hidden></p>
 
-          <form method="dialog" class="save-dialog-actions">
-            <button type="submit">Done</button>
-          </form>
-        </div>
+          <div class="save-dialog-actions">
+            <button type="button" id="save-cancel">Cancel</button>
+            <button type="submit">Save</button>
+          </div>
+        </form>
       </dialog>
     </div>
   {% else %}

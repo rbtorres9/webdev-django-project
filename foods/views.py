@@ -313,6 +313,7 @@ def recipe_detail(request, pk):
         ),
         'unit_data': _unit_data(),
         'my_lists': my_lists,
+        'saved_in': [saved_list for saved_list in my_lists if saved_list.has_recipe],
         'in_any_list': bool(saved_ids),
 
     })

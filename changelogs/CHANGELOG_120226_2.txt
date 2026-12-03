@@ -1,0 +1,134 @@
+CHANGELOG - webdev-django-project
+Date: 2026-12-02 to 2026-12-03
+
+1. Account settings page (/accounts/settings/)
+  - accounts/forms.py
+      - AccountForm (ModelForm on User): first_name, last_name, email
+      - clean_email(): lowercases/strips email; rejects duplicates
+        (case-insensitive), excluding the current user's own row
+  - accounts/views.py
+      - imports: update_session_auth_hash, login_required,
+        PasswordChangeForm; AccountForm added to .forms import
+      - account_settings view (@login_required)
+          - two forms on one page, told apart by hidden "action" field
+            ("profile" / "password")
+          - profile: saves name/email via AccountForm
+          - password: Django's PasswordChangeForm; update_session_auth_hash
+            keeps the user logged in after the change
+          - success message + redirect back to the page (Post/Redirect/Get)
+  - accounts/urls.py
+      - path("settings/", views.account_settings, name="settings")
+        -> URL name: accounts:settings
+  - templates/accounts/settings.html
+      - "Profile details" and "Change password" sections
+      - username shown read-only
+      - reuses .auth-form / .form-field styles and base.html messages
+  - templates/includes/nav.html
+      - "Settings" link next to the logged-in username
+        (aria-current highlight when on the page)
+
+2. Login page redirects logged-in users
+  - accounts/urls.py
+      - LoginView.as_view(..., redirect_authenticated_user=True)
+        -> logged-in users visiting /accounts/login/ are redirected
+           (to ?next= if present and safe, else LOGIN_REDIRECT_URL)
+  - config/settings.py (only if not already set)
+      - LOGIN_REDIRECT_URL = "foods:recipe_list"
+        -> avoids Django's default /accounts/profile/ (no route -> 404)
+        -> matches where register() sends new users
+
+Notes
+  - Settings page is the planned home for future allergy / dislike /
+    restriction settings (could be a third section with its own "action").
+
+
+3. SavedList MODEL (accounts)
+----------------------------------------------------------------------------
+- New model SavedList in accounts/models.py:
+    user     FK -> AUTH_USER_MODEL, CASCADE, related_name="saved_lists"
+    recipes  M2M -> "foods.Recipe", blank=True, related_name="saved_in"
+
+4. PUBLIC SAVED LIST PAGES
+----------------------------------------------------------------------------
+URLs (config/urls.py, top level, no namespace):
+  user/<username>/saved/            saved_lists        -> accounts/user_saved_list.html
+  user/<username>/saved/<int:pk>/   saved_list_detail  -> accounts/user_saved_detail.html
+- saved_lists: user's lists annotated with recipe_count (Count("recipes")).
+- saved_list_detail: get_object_or_404(SavedList, pk=pk,
+  user__username=username) -> 404 if the list isn't that user's.
+  Recipes ordered by name.
+- Both pass is_owner (request.user == list owner) to show owner-only controls.
+- Profile page: 4th stat card "Saved List(s)" -> saved_lists
+  (user_profile passes saved_list_count = profile_user.saved_lists.count()).
+
+
+3. "+ SAVE" POPUP ON RECIPE DETAIL
+----------------------------------------------------------------------------
+- recipe_detail (foods/views.py) passes:
+    my_lists  - logged-in user's lists, each with .has_recipe
+    saved_in  - lists that already hold this recipe
+- recipe_detail.html (logged in):
+    * "+ Save" link-style button (.link-btn) + note:
+      "Saved in A, B, C ...and N more." (first 3 linked; "N more." links
+      to the user's saved_lists page).
+    * <dialog> popup containing a <form>: checkbox per list
+      (name="lists" value=<pk>), "Create" queues a new list name
+      (name="new_lists"), Cancel / Save buttons.
+    * Nothing is saved until Save. Cancel / Esc / backdrop click discard
+      changes (restored from checkbox defaultChecked).
+  Logged out: "Log in to save this recipe to a list." (?next= back).
+- Endpoint (JSON): POST accounts/saved/recipe/<int:recipe_pk>/
+  -> recipe_saved_lists (name accounts:recipe_saved_lists)
+    * Adds recipe to ticked own lists, removes from unticked own lists.
+    * Creates queued new lists (trimmed, deduped case-insensitively,
+      length + existing-name checks) and adds the recipe to them.
+    * transaction.atomic(); returns {saved_in, created} via _list_json
+      (id, name, url).
+- Replaced earlier per-checkbox toggle / per-click create endpoints
+  (saved_list_toggle, old JSON saved_list_create) - removed.
+- New static/js/saved_lists.js (popup, queued rows, commit/reset,
+  renderNote, fetch submit with FormData incl. CSRF token).
+
+
+4. DELETE LISTS / REMOVE RECIPES (owner only)
+----------------------------------------------------------------------------
+URLs (accounts/urls.py):
+  saved/delete/              saved_lists_delete          (accounts:saved_lists_delete)
+  saved/<int:pk>/remove/     saved_list_remove_recipes   (accounts:saved_list_remove_recipes)
+- Both @login_required + @require_POST, read posted ids via _posted_ids()
+  (digits only), act only on request.user's lists, redirect back with a
+  messages.success count.
+- Remove only unlinks recipes from the list; recipes are not deleted.
+- Flow: "Delete lists" / "Remove recipes" toggles select mode
+  (aria-pressed) -> checkbox column (.bulk-col) -> row above the bar with
+  Select all / Confirm / Cancel -> Confirm opens a <dialog> listing the
+  picked names -> Delete / Remove submits the form.
+- "Select all" checkbox: ticks/unticks all rows; indeterminate when some
+  are ticked; Confirm disabled while nothing is ticked.
+- New static/js/bulk_delete.js (shared by both pages via data-bulk="..."
+  hooks and data-verb / data-noun on the form).
+- Template form wraps the table so the checkboxes belong to it; action bar
+  sits below the table, select controls row above the bar.
+
+
+5. CREATE LIST (all-lists page, owner only)
+----------------------------------------------------------------------------
+- URL: saved/new/ -> saved_list_create (accounts:saved_list_create),
+  @login_required + @require_POST, redirects to saved_lists with message.
+- "Create list" link beside "Delete lists" (shown even with no lists)
+  opens a <dialog> popup with its own form (placed after the delete
+  form's </form> - forms can't nest).
+- New static/js/list_create.js (open, Cancel, backdrop close; Esc native).
+
+
+6. RENAME LIST (list page, owner only)
+----------------------------------------------------------------------------
+- URL: saved/<int:pk>/rename/ -> saved_list_rename (accounts:saved_list_rename),
+  @login_required + @require_POST, redirects back with message.
+- Inline edit: "Rename" beside the title swaps the <h1> for a text box +
+  Save / Cancel; Esc cancels; unchanged name saves nothing.
+- New static/js/list_rename.js.
+- Shared name validation helper _list_name_error(user, name, exclude_pk=None)
+  used by create + rename: blank, too long, duplicate (case-insensitive;
+  rename excludes the list itself so case-only renames are allowed).
+
