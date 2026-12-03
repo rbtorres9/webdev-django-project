@@ -7,6 +7,8 @@
         {% if user.is_authenticated %}
         <!-- a href adds link to curent user page -->
         <span class="nav-user">Logged in as: <a href="{% url 'user_profile' user.username %}">{{ user.username }}</a></span>
+        <a href="{% url 'accounts:settings' %}" {% if "settings" in current %}aria-current="page"{% endif %}>Settings</a>
+
         <form method="post" action="{% url 'accounts:logout' %}">
             {% csrf_token %}
             <button type="submit" class="nav-link-btn">Log out</button>

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Account settings{% endblock %}
+{% block content %}
+  <h1>Account settings</h1>
+  <p>Username: <strong>{{ user.username }}</strong></p>
+
+  <section>
+    <h2>Profile details</h2>
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="profile">
+      {{ account_form.non_field_errors }}
+      {% for field in account_form %}
+        <div class="form-field">
+          {{ field.errors }}
+          <label for="{{ field.id_for_label }}">{{ field.label }}:</label>
+          {{ field }}
+        </div>
+      {% endfor %}
+      <button type="submit">Save details</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Change password</h2>
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="password">
+      {{ password_form.non_field_errors }}
+      {% for field in password_form %}
+        <div class="form-field">
+          {{ field.errors }}
+          <label for="{{ field.id_for_label }}">{{ field.label }}:</label>
+          {{ field }}
+          {% if field.help_text %}
+            <small class="hint">{{ field.help_text|safe }}</small>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <button type="submit">Change password</button>
+    </form>
+  </section>
+{% endblock %}

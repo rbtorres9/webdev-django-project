@@ -1,4 +1,5 @@
 from django.db import models, transaction
+from django.db.models.functions import Lower
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 
@@ -89,3 +90,18 @@ class CategoryFlag(models.Model):
     def __str__(self):
         return f"{self.user}: {self.category.name} ({self.get_flag_type_display()})"
 
+
+class SavedList(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_lists")
+    name = models.CharField(max_length=100)
+    recipes = models.ManyToManyField("foods.Recipe", blank=True, related_name="saved_in")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), "user", name="unique_user_savedlist_name"),
+        ]
+
+    def __str__(self):
+        return f"{self.user}: {self.name}"

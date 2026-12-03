@@ -292,6 +292,16 @@ def recipe_detail(request, pk):
                         if flag.source == IngredientFlag.Source.CATEGORY else "")
 
     flagged = list({line.ingredient_id: line for line in lines if line.ingredient_flags}.values())
+
+
+    # current user's saved lists, marking the ones that already hold this recipe
+    my_lists, saved_ids = [], set()
+    if request.user.is_authenticated:
+        my_lists = list(request.user.saved_lists.all())
+        saved_ids = set(recipe.saved_in.filter(user=request.user).values_list("pk", flat=True))
+        for saved_list in my_lists:
+            saved_list.has_recipe = saved_list.pk in saved_ids
+
     return render(request, 'foods/recipe_detail.html', {
         'recipe': recipe,
         'lines': lines,
@@ -302,6 +312,9 @@ def recipe_detail(request, pk):
             and (recipe.type == Recipe.Type.ORIGINAL or recipe.modified_by_id)
         ),
         'unit_data': _unit_data(),
+        'my_lists': my_lists,
+        'in_any_list': bool(saved_ids),
+
     })
 
 

@@ -28,6 +28,7 @@ urlpatterns = [
     path('accounts/', include('accounts.urls')), # now uses the new 'accounts' app for user auth
     path('user/<str:username>/', account_views.user_profile, name='user_profile'),
     path('user/<str:username>/recipes/', account_views.user_recipes, name='user_recipes'),
-
+    path('user/<str:username>/saved/', account_views.saved_lists, name='saved_lists'),
+    path('user/<str:username>/saved/<int:pk>/', account_views.saved_list_detail, name='saved_list_detail'),
     ]
 

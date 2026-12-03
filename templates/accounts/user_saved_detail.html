@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}{{ saved_list.name }}{% endblock %}
+{% block content %}
+  <p><a href="{% url 'saved_lists' profile_user.username %}">&larr; {{ profile_user.username }}'s saved lists</a></p>
+  <h1>{{ saved_list.name }}</h1>
+
+  <table>
+    {% for recipe in recipes %}
+      <tr>
+        <td><a href="{% url 'foods:recipe_detail' recipe.pk %}">{{ recipe.name }}</a></td>
+      </tr>
+    {% empty %}
+      <tr><td>No recipes in this list yet.</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

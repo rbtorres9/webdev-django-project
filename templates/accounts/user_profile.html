@@ -16,5 +16,9 @@
         <span class="stat-card-label">Recipe{{ card.count|pluralize }} {{ card.label }}</span>
       </a>
     {% endfor %}
+    <a class="stat-card" href="{% url 'saved_lists' profile_user.username %}">
+      <span class="stat-card-number">{{ saved_list_count }}</span>
+      <span class="stat-card-label">Saved List{{ saved_list_count|pluralize }}</span>
+    </a>
   </div>
 {% endblock %}

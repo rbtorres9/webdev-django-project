@@ -4,6 +4,7 @@
 {% block scripts %}
   <script src="{% static 'js/units.js' %}" defer> </script>
   <script src="{% static 'js/recipe_detail.js' %}" defer> </script>
+  <script src="{% static 'js/saved_lists.js' %}" defer></script>
 {% endblock %}
 
 
@@ -16,6 +17,53 @@
     · <a href="{% url 'foods:recipe_imported' recipe.original_id %}">View imported copy</a>
   {% endif %}
   </p>
+
+   <!-- Save to list menu  -->
+  {% if user.is_authenticated %}
+    <div class="save-menu" id="save-menu" data-recipe="{{ recipe.pk }}"
+         data-create-url="{% url 'accounts:saved_list_create' %}">
+      {% csrf_token %}
+      <button type="button" id="save-open" class="link-btn" aria-haspopup="dialog">
+        {% if in_any_list %}&check; Saved{% else %}+ Save{% endif %}
+      </button>
+
+      <dialog id="save-dialog" class="save-dialog" aria-labelledby="save-dialog-title">
+        <div class="save-dialog-body">
+          <h2 id="save-dialog-title">Save to list</h2>
+
+          <ul id="save-lists" class="save-lists">
+            {% for saved_list in my_lists %}
+              <li>
+                <label>
+                  <input type="checkbox" class="save-toggle"
+                         data-url="{% url 'accounts:saved_list_toggle' saved_list.pk %}"
+                         {% if saved_list.has_recipe %}checked{% endif %}>
+                  {{ saved_list.name }}
+                </label>
+                <a href="{% url 'saved_list_detail' user.username saved_list.pk %}" class="hint">view</a>
+              </li>
+            {% empty %}
+              <li id="save-empty" class="hint">No lists yet. Create one below.</li>
+            {% endfor %}
+          </ul>
+
+          <div class="save-new">
+            <input type="text" id="new-list-name" maxlength="100" placeholder="New list name">
+            <button type="button" id="new-list-btn">Create &amp; save</button>
+          </div>
+          <p id="save-error" class="save-error" role="alert" hidden></p>
+
+          <form method="dialog" class="save-dialog-actions">
+            <button type="submit">Done</button>
+          </form>
+        </div>
+      </dialog>
+    </div>
+  {% else %}
+    <p class="hint"><a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Log in</a> to save this recipe to a list.</p>
+  {% endif %}
+
+
   {% if recipe.classification == "imported" %}
     {% if user.is_authenticated and recipe.original_id %}
       <p>

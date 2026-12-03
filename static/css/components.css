@@ -44,3 +44,26 @@
 .hide-imported tr[data-class="imported"],
 .hide-customised tr[data-class="customised"],
 .hide-user tr[data-class="user"] { display: none; }
+
+
+.save-menu { margin: 0.5rem 0; }
+
+.link-btn {
+  background: none; border: none; padding: 0;
+  font: inherit; font-weight: 600; color: var(--accent); cursor: pointer;
+}
+.link-btn:hover { text-decoration: underline; }
+
+.save-dialog {
+  padding: 0; border: 1px solid #ccc; border-radius: 8px;
+  width: min(90vw, 360px);
+}
+.save-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.save-dialog-body { padding: 1rem 1.25rem; }
+.save-dialog h2 { margin: 0 0 0.5rem; font-size: 1.2rem; }
+.save-dialog-actions { display: flex; justify-content: flex-end; margin-top: 0.75rem; }
+
+.save-lists { list-style: none; padding: 0; margin: 0.5rem 0; }
+.save-lists li { display: flex; align-items: center; gap: 0.5rem; }
+.save-new { display: flex; gap: 0.4rem; }
+.save-error { color: #b00020; margin: 0.4rem 0 0; }

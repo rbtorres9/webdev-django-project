@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User, IngredientFlag, CategoryFlag
+from .models import User, IngredientFlag, CategoryFlag, SavedList
 
 admin.site.register(User, UserAdmin)
 
@@ -13,3 +13,9 @@ class IngredientFlagAdmin(admin.ModelAdmin):
 class CategoryFlagAdmin(admin.ModelAdmin):
     list_display = ["user", "category", "flag_type", "created"]
     list_filter = ["flag_type", "user"]
+
+@admin.register(SavedList)
+class SavedListAdmin(admin.ModelAdmin):
+    list_display = ["name", "user", "created"]
+    list_filter = ["user"]
+    filter_horizontal = ["recipes"] 
