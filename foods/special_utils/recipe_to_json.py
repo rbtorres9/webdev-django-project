@@ -20,6 +20,7 @@ def recipes_to_json(recipes):
             "type": recipe.type,
             "description": recipe.description,
             "servings": recipe.servings,
+            "meal_type": recipe.meal_type,
             "source": {
                 "type": recipe.source,
                 "name": recipe.source_name,

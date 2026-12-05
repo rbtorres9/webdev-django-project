@@ -52,6 +52,7 @@ def build_snapshot(recipe_data, line_data):
         "instructions": _clean_text(recipe_data.get("instructions")),
         "servings": int(recipe_data.get("servings") or 1),
         "source_url": str(recipe_data.get("source_url") or "").strip(),
+        "meal_type": str(recipe_data.get("meal_type") or ""),
         "ingredients": ingredients,
     }
 
@@ -147,7 +148,7 @@ def save_mass_weights(lines):
 class RecipeForm(forms.ModelForm):
     class Meta:
         model = Recipe
-        fields = ['name', 'source_url', 'description', 'instructions', 'servings' ] 
+        fields = ['name', 'source_url', 'description', 'instructions', 'servings', 'meal_type']
 
         # model accepts plain url format (recipes.com), but browser do not. This allows the browser to accept that format
         widgets = {

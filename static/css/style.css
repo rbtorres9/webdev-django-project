@@ -32,6 +32,10 @@ th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--borde
 .messages li { padding: 0.5rem 1rem; margin-bottom: 0.4rem; border: 1px solid; }
 .messages li.success { background: #e6f4ea; border-color: #b7dfc2; color: #1e5631; }
 .messages li.error   { background: #fdecea; border-color: #f5b5ae; color: #8a1c10; }
+/* Undo sits on the same line as the notice */
+.notice-undo { display: inline; margin-left: 0.5rem; }
+.notice-undo .link-btn { font-weight: 600; }
+
 
 /* Page header row (heading + add + search) */
 
@@ -58,10 +62,18 @@ th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--borde
 .search-status span { color: #666; }
 
 
-/* in-line div */
+/* in-line div (generic) */
 .in-line {
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 0.25rem;
+}
+
+/* recipe_detail recipe_name + meal_type inline */
+.recipe-heading {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
   gap: 0.25rem;
 }

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}{{ profile_user.username }} · Recipes tried{% endblock %}
+{% block content %}
+  <p><a href="{% url 'user_profile' profile_user.username %}">&larr; {{ profile_user.username }}</a></p>
+
+  <h1>★ Recipes tried by {{ profile_user.username }}</h1>
+
+  <table>
+    {% for t in tried %}
+      <tr>
+        <td><a href="{% url 'foods:recipe_detail' t.recipe.pk %}">{{ t.recipe.name }}</a></td>
+        <td class="hint">Tried {{ t.tried_on|date:"M j, Y" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td>No recipes tried yet.</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

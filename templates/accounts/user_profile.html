@@ -4,10 +4,7 @@
   <h1>{{ profile_user.username }}</h1>
   {% if profile_user.get_full_name %}
     <p>{{ profile_user.get_full_name }}</p>
-  {% endif %}
-
-  <p>{% if profile_user.is_staff %}admin{% else %}user{% endif %}</p>
- 
+  {% endif %} 
 
   <div class="card-grid">
     {% for card in cards %}
@@ -19,6 +16,10 @@
     <a class="stat-card" href="{% url 'saved_lists' profile_user.username %}">
       <span class="stat-card-number">{{ saved_list_count }}</span>
       <span class="stat-card-label">Saved List{{ saved_list_count|pluralize }}</span>
+    </a>
+    <a class="stat-card" href="{% url 'user_tried' profile_user.username %}">
+      <span class="stat-card-number">★ {{ tried_count }}</span>
+      <span class="stat-card-label">Tried Recipe{{ tried_count|pluralize }}</span>
     </a>
   </div>
 {% endblock %}

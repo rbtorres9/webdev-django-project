@@ -1,0 +1,52 @@
+CHANGELOG - 2026-12-03
+
+Recipe list (foods/views.py recipe_list, templates/foods/recipe_list.html)
+--------------------------------------------------------------------------
+- Search box now matches recipe name OR ingredient name (placeholder
+  "Search recipes or ingredients").
+- Added diet label chips: Dairy free, Sugar free, Egg free, Nut free,
+  Vegetarian, Vegan. Worked out from ingredient categories (also checks
+  one level of base ingredients). Chips toggle ?label=; selecting more
+  than one requires all of them.
+- Added "Exclude" field (?exclude=), comma-separated. Removes recipes
+  that use any matching ingredient, by ingredient name or base
+  ingredient name.
+- Search status line covers exclude ("without ..."); the back link
+  clears both q and exclude.
+- Empty-results message counts labels and exclude as filters.
+- Classification chips (Imported from API / Customised / User Entry)
+  moved above the search bar.
+- "+ Add recipe / Export JSON / Imported recipes" links moved into a
+  dropdown menu next to the "Recipes" heading (<details class="heading-menu">).
+
+Models (foods/models.py)
+------------------------
+- Recipe.DIET_LABELS: label key -> (chip text, blocked categories).
+- Recipe.diet_label_filter(key): Q that keeps recipes without any
+  ingredient (or base ingredient) in the blocked categories.
+- No migration needed.
+
+Static files
+------------
+- static/css/components.css: .heading-row and .heading-menu styles
+  for the dropdown.
+- static/js/recipe_menu_button.js: closes the dropdown when clicking
+  outside it.
+- Fix: script path in recipe_list.html changed from
+  'recipe_menu_button.js' to 'js/recipe_menu_button.js'.
+
+Recipe import (recipeapi.io)
+----------------------------
+- recipe_api.py: search_recipes() takes ingredients; sends recipeapi.io
+  "ingredients" param (comma-separated); "search" sent only when given.
+  Ingredients included in the search cache key.
+- local_api.py: search_recipes() takes ingredients; locally saved
+  recipes filtered with _uses_any() (any ingredient partially matches,
+  same as the API). Name filter applies only when a name is given.
+- api_views.py: recipe_import reads ?ingredients= (trimmed,
+  lowercased); search runs when name and/or ingredients are given.
+- recipe_import.html: added Ingredients field; empty message describes
+  both fields; pagination uses {% querystring %} so q and ingredients
+  are kept across pages.
+- Note: API matching is any-of (most matches sorted first); no all-of
+  option available.

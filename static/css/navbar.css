@@ -26,14 +26,45 @@
 }
 .nav-auth form { margin: 0; }      /* forms have default margins that would knock it out of line */
 .nav-auth a { margin-right: 0; }   /* cancels the 1rem right margin from "nav a" so it hugs the edge */
-.nav-user { color: white; font-weight: bold;}
 
-.nav-link-btn {                    /* make the logout button look like a nav link */
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  color: rgba(255, 255, 255, 0.8);
+/* user dropdown menu */
+.user-menu { position: relative; }
+.user-menu summary {
+  list-style: none;
   cursor: pointer;
+  color: white;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  user-select: none;
 }
-.nav-link-btn:hover { color: white; }
+.user-menu summary::-webkit-details-marker { display: none; }
+.user-menu summary:hover,
+.user-menu[open] summary { 
+  background: rgba(255, 255, 255, 0.15); 
+  border-color: rgba(255, 255, 255, 0.4); 
+}
+.user-menu summary.is-current { border-color: white; font-weight: 600; }
+
+
+.user-menu ul {
+  position: absolute; right: 0; top: 100%; z-index: 20;
+  margin: 0.35rem 0 0; padding: 0.25rem 0; list-style: none;
+  min-width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border); border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+}
+.user-menu li a,
+.user-menu .menu-btn {
+  display: block; width: 100%; text-align: left;
+  padding: 0.45rem 0.9rem; white-space: nowrap;
+  box-sizing: border-box;
+  color: var(--text); background: none; border: 0;
+  font: inherit; cursor: pointer; text-decoration: none;
+}
+.user-menu li a:hover,
+.user-menu .menu-btn:hover { background: var(--border); }
+.user-menu li a[aria-current] { border-bottom: 0; color: var(--accent); }
+.user-menu form { margin: 0; }
+.user-menu li:last-child { border-top: 1px solid var(--border); margin-top: 0.25rem; padding-top: 0.25rem; }

@@ -10,14 +10,17 @@ from .recipe_api import RecipeAPIError, to_form_initial, SOURCE_NAME
 @login_required
 def recipe_import(request):
     q = request.GET.get("q", "").strip()
+    # "tomato, Basil ," -> ['tomato', 'basil'] 
+    ingredients = [w.strip().lower() for w in request.GET.get("ingredients", "").split(",") if w.strip()]
     try:
         page = max(int(request.GET.get("page", 1)), 1)
     except ValueError:
         page = 1
 
     results, meta = [], {}
-    if q:
-        payload = search_recipes(q, page)
+    # name, ingredients, or both
+    if q or ingredients:
+        payload = search_recipes(q, page, ingredients)
         results, meta = payload["data"], payload["meta"]
         if payload["error"]:
             messages.error(request, payload["error"])
@@ -30,6 +33,7 @@ def recipe_import(request):
 
     return render(request, "foods/recipe_import.html", {
         "q": q,
+        "ingredients": ", ".join(ingredients),
         "results": results,
         "meta": meta,
     })

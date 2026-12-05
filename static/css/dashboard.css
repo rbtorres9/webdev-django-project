@@ -1,0 +1,40 @@
+.dashboard-section { margin-bottom: 2rem; }
+
+.activity-box {
+    list-style: none;
+    margin: 0;
+    padding: 0.5rem 1rem;
+    background: #fff;
+    border: 1px solid;
+    border-radius: 8px;
+}
+.activity-box li { padding: 0.5rem 0; border-top: 1px solid #eee; }
+.activity-box li:first-child { border-top: none; }
+
+.activity-chip { font-size: 0.75rem; padding: 0.05rem 0.5rem; vertical-align: middle; }
+.activity-chip-imported   { background: #e8f1fb; border-color: #8bb4e0; color: #1f5a96; }
+.activity-chip-customised { background: #fdf1e3; border-color: #e5b27a; color: #8a5414; }
+.activity-chip-user       { background: #eaf6ec; border-color: #8cc79a; color: #2a6b3a; }
+
+.activity-time { color: #666; font-size: 0.9rem; }
+
+.activity-empty { color: #888; font-style: italic; }
+
+
+
+.tried-box {
+    margin: 0;
+    padding: 0.5rem 1rem 0.5rem 2.5rem;
+    background: #fff;
+    border: 1px solid;
+    border-radius: 8px;
+}
+.tried-box li { padding: 0.4rem 0; border-top: 1px solid #eee; }
+.tried-box li:first-child { border-top: none; }
+.tried-box li.activity-empty { list-style: none; margin-left: -1.5rem; }
+.tried-count { float: right; color: var(--accent); font-weight: 600; }
+
+
+
+#list-explorer .search-function { margin-bottom: 0.5rem; }
+.explorer-caption { margin: 0.25rem 0; color: #666; font-size: 0.9rem; }

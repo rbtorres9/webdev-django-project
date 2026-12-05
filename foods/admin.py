@@ -1,5 +1,6 @@
 from django.contrib import admin
-from .models import Ingredient, Recipe, RecipeIngredient, Unit, IngredientCategory, IngredientWeight
+from .models import (Ingredient, Recipe, RecipeIngredient, Unit, IngredientCategory, IngredientWeight,
+                     DietLabel, DietLabelException,)
 from .recipe_apis.api_models import RecipeImported
 
 class RecipeIngredientInline(admin.TabularInline):
@@ -70,3 +71,28 @@ class IngredientWeightAdmin(admin.ModelAdmin):
         if db_field.name == "unit":
             kwargs["queryset"] = Unit.objects.filter(dim=Unit.VOLUME)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+# merge to DietLabel model admin holder (as an inline)
+class DietLabelExceptionInline(admin.TabularInline):
+    model = DietLabelException
+    extra = 1
+
+@admin.register(DietLabel)
+class DietLabelAdmin(admin.ModelAdmin):
+    list_display = ["name", "key", "category_list", "exception_list", "order"]
+    list_editable = ["order"]
+    prepopulated_fields = {"key": ("name",)}
+    filter_horizontal = ["blocked_categories"]
+    inlines = [DietLabelExceptionInline]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("blocked_categories", "exceptions")
+
+    @admin.display(description="Blocked categories")
+    def category_list(self, obj):
+        return ", ".join(c.name for c in obj.blocked_categories.all()) or "-"
+
+    @admin.display(description="Exceptions")
+    def exception_list(self, obj):
+        return ", ".join(e.word for e in obj.exceptions.all()) or "-"

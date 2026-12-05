@@ -56,12 +56,17 @@ def _error_message(err):
     except Exception:
         return f"Recipe API error (HTTP {err.code})."
 
-
-def search_recipes(query, page=1):
-    key = _search_key(query, page)
+# Change: optional ingredients filter; search is optional too
+def search_recipes(query, page=1, ingredients=()):
+    key = _search_key(query, page, ingredients)
     payload = cache.get(key)
     if payload is None:
-        payload = _get("/recipes", {"search": query, "page": page, "per_page": PER_PAGE})
+        params = {"page": page, "per_page": PER_PAGE}
+        if query:
+            params["search"] = query
+        if ingredients:
+            params["ingredients"] = ",".join(ingredients)
+        payload = _get("/recipes", params)
         cache.set(key, payload, SEARCH_TTL)
         # search results already include full recipes, so store each one;
         # clicking Import on a result then costs no extra request
@@ -71,10 +76,12 @@ def search_recipes(query, page=1):
     return payload
 
 # key helpers
-def _search_key(query, page):
+def _search_key(query, page, ingredients=()):
     q = " ".join(query.lower().split())
-    digest = hashlib.sha1(f"{q}|{page}|{PER_PAGE}".encode()).hexdigest()
+    ing = ",".join(ingredients)
+    digest = hashlib.sha1(f"{q}|{ing}|{page}|{PER_PAGE}".encode()).hexdigest()
     return f"recipeapiio:search:{digest}"
+
 
 
 def _recipe_key(api_id):
@@ -185,6 +192,12 @@ def _instructions_text(raw):
     return raw or ""
 
 
+# meal type from the API ("Main " -> "main"; unknown -> blank) 
+def _meal_type(value):
+    value = str(value or "").strip().lower()
+    return value if value in Recipe.MealType.values else ""
+
+
 def to_form_initial(data):
     """Turn one API recipe into (recipe_initial, line_initial, warnings) for the Add form."""
     recipe_initial = {
@@ -192,6 +205,7 @@ def to_form_initial(data):
         "description": data.get("description") or "",
         "instructions": _instructions_text(data.get("instructions")),
         "servings": data.get("servings") or 1,
+        "meal_type": _meal_type(data.get("meal_type")),
     }
 
     lines, warnings = [], []

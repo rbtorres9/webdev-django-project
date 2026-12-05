@@ -15,5 +15,6 @@ urlpatterns = [
     path("saved/new/", views.saved_list_create, name="saved_list_create"),
     path("saved/<int:pk>/remove/", views.saved_list_remove_recipes, name="saved_list_remove_recipes"),
     path("saved/<int:pk>/rename/", views.saved_list_rename, name="saved_list_rename"),
-
+    path("tried/recipe/<int:recipe_pk>/", views.recipe_tried_toggle, name="recipe_tried_toggle"),
+    path("recipes/delete/", views.user_recipes_delete, name="user_recipes_delete"),
 ]

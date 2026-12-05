@@ -1,0 +1,62 @@
+CHANGELOG - 2026-12-04 (2)
+
+User Dashboard (accounts/views.py, templates/accounts/user_dashboard.html, static/css/dashboard.css)
+------------------------------------------------------------------
+- New page /dashboard/ (name "dashboard", no namespace), login
+  required. View accounts.views.dashboard.
+- Activity box: one feed of the 10 newest recipes (ACTIVITY_LIMIT),
+  any type, newest first. 
+  - Each line: "New Recipe Added : <name> <type chip> · by <user> · <x> ago". 
+  - Chip text from ACTIVITY_LABELS (Imported / Customised / Manual Input), coloured per type (.activity-chip-imported/-customised/-user). 
+- Tried Recipes: site-wide ranking by number of users who marked a
+  recipe tried, top 10 (TRIED_LIMIT), highest first, ties by name;
+  recipes with 0 tries in the period are hidden. 
+  - Tabs This Week / This Month / All-time as server-side chip links (?tried=week|month|all#tried-counter)
+  - Week/month are rolling windows: last 7 / 30 days from now (TRIED_WINDOW_DAYS,_period_start). 
+- List Explorer: search all users' saved lists by name.
+- dashboard.css loaded only on this page via {% block extra_head %}.
+
+
+
+Navigation (templates/includes/nav.html, static/css/navbar.css)
+---------------------------------------------------------------
+- "Dashboard" tab (logged-in only), first in the nav.
+- "Logged in as: <user>" button gets a white border + bold
+  (summary.is-current) on Settings and on any of the user's own
+  /user/<me>/... pages (profile, its card pages, saved list pages,
+  tried). Check: resolver_match.kwargs.username == user.username.
+  Other users' profiles don't trigger it.
+- Profile item in the dropdown highlighted on the same pages.
+- Recipes tab only highlights on /foods/recipes/... (no longer on
+  /user/<name>/recipes/).
+
+
+Profile recipe pages: bulk delete (accounts/views.py,
+accounts/urls.py, templates/accounts/user_recipes.html)
+-----------------------------------------------------
+- Recipes Customised / Recipes Created pages get "Delete recipes"
+  below the table: same select -> Confirm -> popup flow as saved
+  lists (bulk_delete.js), no Create button. Not on Imported.
+- Shown only to the page owner (request.user == profile_user);
+  staff get no controls on other users' pages.
+- New view user_recipes_delete, URL accounts/recipes/delete/
+  (login + POST). Deletes only from request.user.recipes_created,
+  limited to the posted class (DELETABLE_CLASSES), so staff can't
+  delete others' recipes from here. Redirects back with ?class=.
+- Deleting cascades ingredient lines and Tried marks and removes
+  the recipes from saved lists.
+
+
+Recipe detail (foods/views.py, templates/foods/recipe_detail.html,
+static/css/components.css)
+------------------------------------------------------------------
+- Meal type shown under the title: "<type label> · <meal type>"
+  (get_meal_type_display), only when set.
+- Swap suggestions: flagged ingredients in a sweetener category
+  (SWEETENER_CATEGORIES) get no swaps unless the meal type is
+  dessert, snack, drink or appetizer (SWEET_MEAL_TYPES). Blank
+  meal type counts as non-sweet. Flag warning still shows. Helper
+  _no_swap_ids(), combined with defining_ids in the skip set.
+  (e.g. American Chopsuey: no more Sugar -> Dark chocolate, honey)
+- "+ Save" popup: Save button green (new .success-btn, uses
+  --accent), Cancel red (.danger-btn). Both darken on hover.

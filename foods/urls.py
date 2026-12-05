@@ -11,6 +11,7 @@ urlpatterns = [
     path('ingredients/', views.ingredient_list, name='ingredient_list'),
     path('ingredients/categories/', views.category_list, name='category_list'),
     path('ingredients/<int:pk>/delete/', views.ingredient_delete, name='ingredient_delete'),
+    path('ingredients/<int:pk>/undo/', views.ingredient_undo, name='ingredient_undo'),
     path('ingredients/<int:pk>/flag/', views.ingredient_flag_toggle, name='ingredient_flag_toggle'),
     path('categories/<int:pk>/flag/', views.category_flag_toggle, name='category_flag_toggle'),
     

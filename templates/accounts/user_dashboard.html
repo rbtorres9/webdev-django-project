@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+
+    <!-- Activity block -->
+  <section class="dashboard-section" id="activity">
+    <h2>Activity</h2>
+    <ul class="activity-box">
+      {% for item in activity %}
+        <li>
+          New Recipe Added :
+          <a href="{% url 'foods:recipe_detail' item.recipe.pk %}">{{ item.recipe.name }}</a>
+          <span class="chip activity-chip activity-chip-{{ item.key }}">{{ item.label }}</span>
+          {% if item.recipe.created_by %}
+            · by <a href="{% url 'user_profile' item.recipe.created_by.username %}">{{ item.recipe.created_by.username }}</a>
+          {% endif %}
+          · <span class="activity-time">{{ item.recipe.created_at|timesince }} ago</span>
+        </li>
+      {% empty %}
+        <li class="activity-empty">No new recipes yet.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+
+    <!-- Tried Recipes Block -->
+  <section class="dashboard-section" id="tried-counter">
+    <h2>Tried Recipes</h2>
+    <div class="chip-row">
+      {% for key, label in tried_periods %}
+        <a class="chip {% if key == tried_period %}is-on{% endif %}"
+           href="?tried={{ key }}{% if list_query %}&lists={{ list_query|urlencode }}{% endif %}#tried-counter"
+           {% if key == tried_period %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+    <ol class="tried-box">
+      {% for recipe in tried_ranking %}
+        <li>
+          <a href="{% url 'foods:recipe_detail' recipe.pk %}">{{ recipe.name }}</a>
+          <span class="tried-count">★ {{ recipe.tried_count }} tried</span>
+        </li>
+      {% empty %}
+        <li class="activity-empty">No recipes tried in this period yet.</li>
+      {% endfor %}
+    </ol>
+  </section>
+
+
+  <section class="dashboard-section" id="list-explorer">
+    <h2>List Explorer</h2>
+    <form method="get" action="{% url 'dashboard' %}#list-explorer" class="search-function" role="search">
+      <input type="hidden" name="tried" value="{{ tried_period }}">
+      <input type="search" name="lists" value="{{ list_query }}" placeholder="Search lists by name"
+             aria-label="Search saved lists by name">
+      <button type="submit">Search</button>
+      {% if list_query %}<a href="?tried={{ tried_period }}#list-explorer">Clear</a>{% endif %}
+    </form>
+
+    <p class="explorer-caption">
+      {% if list_query %}Lists matching “{{ list_query }}”{% else %}Newest lists{% endif %}
+    </p>
+    <ul class="activity-box">
+      {% for saved_list in explorer_lists %}
+        <li>
+          <a href="{% url 'saved_list_detail' saved_list.user.username saved_list.pk %}">{{ saved_list.name }}</a>
+          · by <a href="{% url 'user_profile' saved_list.user.username %}">{{ saved_list.user.username }}</a>
+          · <span class="activity-time">{{ saved_list.recipe_count }} recipe{{ saved_list.recipe_count|pluralize }}</span>
+        </li>
+      {% empty %}
+        <li class="activity-empty">{% if list_query %}No lists match “{{ list_query }}”.{% else %}No saved lists yet.{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+{% endblock %}

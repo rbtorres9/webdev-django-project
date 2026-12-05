@@ -1,18 +1,46 @@
 {% with current=request.path %}
 <nav class="navbar" aria-label="Main Navigation">
-    <a href="{% url 'foods:recipe_list' %}" {% if "recipes" in current %}aria-current="page" {% endif %}>Recipes</a>
+    {% if user.is_authenticated %}
+        <a href="{% url 'dashboard' %}" {% if "dashboard" in current %}aria-current="page"{% endif %}>Dashboard</a>
+    {% endif %}
+    <a href="{% url 'foods:recipe_list' %}" {% if "/foods/recipes/" in current %}aria-current="page"{% endif %}>Recipes</a>
     <a href="{% url 'foods:ingredient_list' %}" {% if "ingredients" in current %}aria-current="page"{% endif %}>Ingredients</a>
+
+
 
     <div class="nav-auth">
         {% if user.is_authenticated %}
-        <!-- a href adds link to curent user page -->
-        <span class="nav-user">Logged in as: <a href="{% url 'user_profile' user.username %}">{{ user.username }}</a></span>
-        <a href="{% url 'accounts:settings' %}" {% if "settings" in current %}aria-current="page"{% endif %}>Settings</a>
-
-        <form method="post" action="{% url 'accounts:logout' %}">
-            {% csrf_token %}
-            <button type="submit" class="nav-link-btn">Log out</button>
-        </form>
+        <!-- user dropdown menu -->
+        <details class="user-menu">
+            {% with match=request.resolver_match %}
+                <summary 
+                    {% if match.kwargs.username == user.username or match.view_name == "accounts:settings" %}
+                        class="is-current"
+                    {% endif %}
+                >
+                    Logged in as: <strong>{{ user.username }}</strong>
+                    <span aria-hidden="true">▾</span>
+                </summary>
+            {% endwith %}
+            <ul>
+                <li>
+                    <a href="{% url 'user_profile' user.username %}" 
+                        {% if request.resolver_match.kwargs.username == user.username %}
+                        aria-current="page"
+                        {% endif %}
+                    >
+                        Profile
+                    </a>
+                </li>
+                <li><a href="{% url 'accounts:settings' %}" {% if "settings" in current %}aria-current="page"{% endif %}>Settings</a></li>
+                <li>
+                    <form method="post" action="{% url 'accounts:logout' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="menu-btn">Log out</button>
+                    </form>
+                </li>
+            </ul>
+        </details>
         {% else %}
         <a href="{% url 'accounts:login' %}">Log in</a>
         {% endif %}

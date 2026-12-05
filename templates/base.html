@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{% static 'css/flags.css' %}">
     <link rel="stylesheet" href="{% static 'css/navbar.css' %}">
     <link rel="stylesheet" href="{% static 'css/components.css' %}">
+    <script src="{% static 'js/dropdown_menu.js' %}" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -18,13 +19,22 @@
         {% if messages %}
         <ul class="messages">
             {% for message in messages %}
-            <li class="{{ message.tags }}">{{ message }}</li>
+            <!-- Undo button for a just-added ingredient -->
+            <li class="{{ message.tags }}">{{ message }}
+              {% if 'undo-ingredient' in message.extra_tags and request.session.undo_ingredient %}
+                <form method="post" class="notice-undo"
+                      action="{% url 'foods:ingredient_undo' request.session.undo_ingredient %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit" class="link-btn">Undo</button>
+                </form>
+              {% endif %}
+            </li>
             {% endfor %}
         </ul>
         {% endif %}
         {% block content %}{% endblock %}
     </main>
-
     {% block scripts %}{% endblock %}
 </body>
 </html>

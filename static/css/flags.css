@@ -31,6 +31,29 @@
 
 .flag-badge--via { background: #fff; border-color: #ccc; color: #666; font-style: italic; }
 
+/* alternative recipe suggestions */
+.flag-suggest {
+  background: #eefaf0;
+  border: 1px solid #a9d8b2;
+  color: #1e5a2b;
+  padding: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+.flag-suggest ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+.flag-suggest small { color: #557; margin-left: 0.25rem; }
+/*  swap box, blue to tell it apart from "Try instead"  */
+.flag-suggest--swap { background: #eef4fb; border-color: #b6cde8; color: #1d4870; }
+.flag-suggest--swap small { display: block; margin: 0.25rem 0 0; }
+/* defining ingredient box */
+.flag-suggest--type { background: #f4effb; border-color: #cdbbe8; color: #4a2a78; }
+.flag-suggest--type ul { margin-top: 0.25rem; }
+/* API search link under the same-type list */
+.flag-suggest .suggest-more { margin: 0.4rem 0 0; font-size: 0.9rem; }
+
+
+
+
+
 .fallback-notice {
   background: #eef4fb;
   border: 1px solid #b6cde8;

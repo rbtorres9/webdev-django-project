@@ -5,10 +5,11 @@
 
   <form method="get" action="{% url 'foods:recipe_import' %}">
     <input type="search" name="q" value="{{ q }}" placeholder="Search recipes by name" autofocus>
+    <input type="search" name="ingredients" value="{{ ingredients }}" placeholder="Ingredients: tomato, basil">
     <button type="submit">Search</button>
   </form>
 
-  {% if q %}
+  {% if q or ingredients %}
     <table>
       {% for r in results %}
         <tr>
@@ -24,18 +25,18 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td>No recipes found for "{{ q }}".</td></tr>
+        <tr><td>No recipes found{% if q %} for "{{ q }}"{% endif %}{% if ingredients %} with {{ ingredients }}{% endif %}.</td></tr>
       {% endfor %}
     </table>
 
     {% if meta.last_page > 1 %}
       <p>
         {% if meta.current_page > 1 %}
-          <a href="?q={{ q|urlencode }}&page={{ meta.current_page|add:'-1' }}">&laquo; Prev</a>
+          <a href="{% querystring page=meta.current_page|add:'-1' %}">&laquo; Prev</a>
         {% endif %}
         Page {{ meta.current_page }} of {{ meta.last_page }}
         {% if meta.current_page < meta.last_page %}
-          <a href="?q={{ q|urlencode }}&page={{ meta.current_page|add:'1' }}">Next &raquo;</a>
+          <a href="{% querystring page=meta.current_page|add:'1' %}">Next &raquo;</a>
         {% endif %}
       </p>
     {% endif %}

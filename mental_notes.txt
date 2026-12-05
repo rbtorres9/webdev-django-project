@@ -1,0 +1,14 @@
+- classfier list is expandable ? class model : class list or method 
+- everything under "food"
+Could be separated in separate "apps
+e.g. 
+Recipe : { Recipe, Recipe Imported }
+Ingredient : { Ingredient, Category, Weights }
+Classifications : { DietLabel, Units, DishWords }
+- helpers could be on a separate file (utils.py)
+- extension views : views from one app that imports from another app 
+i.e. "Tried this recipe" component is part of "accounts.models.RecipeTried", but is placed in "foods.views"
+
+future features
+- media embed (video, photo) that applies to comments too
+- recipe rating

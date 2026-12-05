@@ -39,14 +39,24 @@ def get_recipe(api_id):
     return data
 
 
-def search_recipes(query, page=1):
+def _uses_any(data, ingredients):
+    if not ingredients:
+        return True
+    names = [(i.get("name") or "").lower() for i in data.get("ingredients", [])]
+    return any(word in name for word in ingredients for name in names)
+
+
+def search_recipes(query, page=1, ingredients=()):
     """Local matches first (page 1 only), then recipeapi.io results, each marked local or not."""
     local = []
     if page == 1:
-        local = [o.data for o in RecipeImported.objects.filter(source_name=SOURCE_NAME, name__icontains=query)]
+        originals = RecipeImported.objects.filter(source_name=SOURCE_NAME)
+        if query:
+            originals = originals.filter(name__icontains=query)
+        local = [o.data for o in originals if _uses_any(o.data, ingredients)]
 
     try:
-        payload = remote.search_recipes(query, page)
+        payload = remote.search_recipes(query, page, ingredients)
     except RecipeAPIError as e:
         results, meta, error = local, {}, str(e)
     else:
@@ -72,7 +82,7 @@ def write_original_recipe(original, user=None):
         if recipe is None:
             recipe = Recipe(type=Recipe.Type.ORIGINAL, original=original, created_by=user,
                             **source_info(original.source_ref))
-        for field in ("name", "description", "instructions", "servings"):
+        for field in ("name", "description", "instructions", "servings", "meal_type"):
             setattr(recipe, field, recipe_initial[field])
         recipe.save()
 

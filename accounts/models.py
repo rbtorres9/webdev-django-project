@@ -105,3 +105,18 @@ class SavedList(models.Model):
 
     def __str__(self):
         return f"{self.user}: {self.name}"
+
+
+class RecipeTried(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="tried_recipes")
+    recipe = models.ForeignKey("foods.Recipe", on_delete=models.CASCADE, related_name="tried_by")
+    tried_on = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-tried_on"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "recipe"], name="unique_user_recipe_tried"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} tried {self.recipe}"

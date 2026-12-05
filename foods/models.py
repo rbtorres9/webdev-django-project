@@ -1,3 +1,4 @@
+import re
 from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
@@ -38,6 +39,20 @@ class IngredientCategory(models.Model):
     def __str__(self):
         return self.name
 
+    # categories that can stand in for each other when swapping an ingredient
+    RELATED_CATEGORIES = (
+        {"meat", "poultry", "seafood", "fish"},
+    )
+
+    # {"meat"} -> {"meat", "poultry", "seafood", "fish"}; names not in a group stay as they are
+    @classmethod
+    def related_names(cls, names):
+        names = {name.lower() for name in names}
+        related = set(names)
+        for group in cls.RELATED_CATEGORIES:
+            if names & group:
+                related |= group
+        return related
 
     # a helper that tidies the API string (removes extra spaces, lowercases it), 
     # then returns the matching category or creates one. It returns None when the label is empty.
@@ -79,6 +94,7 @@ class Recipe(models.Model):
     servings = models.PositiveBigIntegerField(default=1)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, 
                                 on_delete=models.SET_NULL, related_name="recipes_created")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True, db_index=True)
 
 
     class Source(models.TextChoices):
@@ -100,6 +116,37 @@ class Recipe(models.Model):
         ORIGINAL = "original", "Original"
         CUSTOM = "custom", "Custom"
     type = models.CharField(max_length=8, choices=Type.choices, default=Type.CUSTOM)
+
+    class MealType(models.TextChoices):
+        BREAKFAST = "breakfast", "Breakfast"
+        APPETIZER = "appetizer", "Appetizer"
+        SOUP = "soup", "Soup"
+        SALAD = "salad", "Salad"
+        MAIN = "main", "Main entree"
+        SIDE = "side", "Side dish"
+        DESSERT = "dessert", "Dessert"
+        SNACK = "snack", "Snack"
+        DRINK = "drink", "Drink"
+    meal_type = models.CharField(max_length=12, choices=MealType.choices, blank=True, default="")
+
+    DISH_WORDS = {
+        "pie": ("pie", "pastry", "crust"),
+        "tart": ("tart", "pastry", "crust"),
+        "taco": ("taco", "tortilla"),
+        "burrito": ("burrito", "tortilla"),
+        "enchilada": ("enchilada", "tortilla"),
+        "pizza": ("pizza",),
+        "lasagna": ("lasagna",),
+        "ramen": ("ramen",),
+        "spaghetti": ("spaghetti",),
+        "noodle": ("noodle",),
+        "rice": ("rice",),
+        "croissant": ("croissant",),
+        "sandwich": ("bread",),
+        "omelette": ("egg",),
+        "pudding": ("pudding",),
+    }
+
 
 
     class Meta:
@@ -175,6 +222,54 @@ class Recipe(models.Model):
     def save(self, *args, **kwargs):
         self.apply_json_paste()
         super().save(*args, **kwargs)
+
+
+# a recipe gets the label when none of its ingredients (or their bases)
+# are in a blocked category, except ingredients named in the label's exceptions
+class DietLabel(models.Model):
+    key = models.SlugField(max_length=30, unique=True)          # ?label=<key> in recipe list URLs
+    name = models.CharField(max_length=50)                      # chip text: "Sugar free"
+    blocked_categories = models.ManyToManyField(IngredientCategory, blank=True,
+                                                related_name="blocks_labels")
+    order = models.PositiveSmallIntegerField(default=100)       # chip order
+
+    class Meta:
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+    # Q for Recipe.objects.filter(): recipes that keep this label
+    def recipe_filter(self):
+        blocked = self.blocked_categories.all()
+        lines = RecipeIngredient.objects.filter(
+            Q(ingredient__categories__in=blocked) | Q(ingredient__base__categories__in=blocked))
+        allowed = Q()
+        for exception in self.exceptions.all():
+            allowed |= Q(ingredient__name__iregex=r"\b" + re.escape(exception.word) + r"\b")
+        if allowed:
+            lines = lines.exclude(allowed)
+        return ~Q(pk__in=lines.values("recipe"))
+
+
+# an ingredient word that doesn't break the label ("splenda" for Sugar free)
+class DietLabelException(models.Model):
+    label = models.ForeignKey(DietLabel, on_delete=models.CASCADE, related_name="exceptions")
+    word = models.CharField(max_length=50)
+
+    class Meta:
+        ordering = ["word"]
+        constraints = [
+            models.UniqueConstraint("label", Lower("word"), name="unique_dietlabel_exception_word"),
+        ]
+
+    def __str__(self):
+        return f"{self.label}: {self.word}"
+
+    def save(self, *args, **kwargs):
+        self.word = " ".join(self.word.split()).lower()
+        super().save(*args, **kwargs)
+
 
 
 class Unit(models.Model):

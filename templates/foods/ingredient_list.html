@@ -4,20 +4,24 @@
 {% block scripts %}
   {% if user.is_authenticated %}
     <script src="{% static 'js/ingredient_flag.js' %}"></script>
+    <script src="{% static 'js/list_create.js' %}" defer></script>
   {% endif %}
 {% endblock %}
 {% block content %}
+  <!-- heading with ▼ menu to contain Add Ingredient and Categories link -->
   <div class="page-header">
-    <h1>Ingredient List</h1>
-
-    <!-- Auth required component -->
-    {% if user.is_authenticated %}
-      <form method="post" class="inline-form">
-        {% csrf_token %}
-        {{ form.name }}
-          <button type="submit">Add</button>
-      </form>
-    {% endif %}
+    <div class="heading-row">
+      <h1>Ingredient List</h1>
+      <details class="heading-menu">
+        <summary aria-label="Ingredient actions">▼</summary>
+        <ul>
+          <li><a href="{% url 'foods:category_list' %}">Show ingredient categories</a></li>
+          {% if user.is_authenticated %}
+            <li><button type="button" class="link-btn" data-create="open" aria-haspopup="dialog">+ New ingredient</button></li>
+          {% endif %}
+        </ul>
+      </details>
+    </div>
 
     <!-- search submits ?q= to the server, keeps page size -->
     <form method="get" class="search-function">
@@ -27,7 +31,21 @@
     </form>
   </div>
 
-  <p><a href="{% url 'foods:category_list' %}">Categories &rarr;</a></p>
+  {% if user.is_authenticated %}
+    <!-- New ingredient popup; posts to this same page like the old inline form -->
+    <dialog class="save-dialog" id="create-dialog" aria-labelledby="create-title">
+      <form method="post" class="save-dialog-body">
+        {% csrf_token %}
+        <h2 id="create-title">New ingredient</h2>
+        <input type="text" name="name" class="dialog-input" maxlength="100" required
+               placeholder="Ingredient name" aria-label="Ingredient name">
+        <div class="save-dialog-actions">
+          <button type="button" data-create="cancel">Cancel</button>
+          <button type="submit">Add</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
 
   {% if q %}
     <p class="search-status">

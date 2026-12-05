@@ -5,76 +5,118 @@
   <script src="{% static 'js/units.js' %}" defer> </script>
   <script src="{% static 'js/recipe_detail.js' %}" defer> </script>
   <script src="{% static 'js/saved_lists.js' %}" defer></script>
+  <script src="{% static 'js/recipe_tried.js' %}" defer></script>
 {% endblock %}
 
-
 {% block content %}
-  <h1>{{ recipe.name }}</h1>
-  <!-- Display Recipe Type -->
-  <p class="hint">{{ recipe.classification_label }}
-  <!-- View original link -->
-  {% if show_original %}
-    · <a href="{% url 'foods:recipe_imported' recipe.original_id %}">View imported copy</a>
-  {% endif %}
-  </p>
 
-   <!-- Save to list menu  -->
-  {% if user.is_authenticated %}
-    <div class="save-menu" id="save-menu">
-      <button type="button" id="save-open" class="link-btn" aria-haspopup="dialog">+ Save</button>
-      <span id="saved-in" class="hint" data-all-url="{% url 'saved_lists' user.username %}">
-        {% if saved_in %}
-          Saved in
-          {% for saved_list in saved_in|slice:":3" %}
-            <a href="{% url 'saved_list_detail' user.username saved_list.pk %}">{{ saved_list.name }}</a>{% if not forloop.last %}, {% else %}. {% endif %}
-          {% endfor %}
-          {% if saved_in|length > 3 %}
-          and 
-          <a href="{% url 'saved_lists' user.username %}">
-            {{ saved_in|length|add:"-3" }} more.
-          </a>
-          {% endif %}
-        {% endif %}
-      </span>
+  <div class="recipe-heading">
+    <!-- Recipe name -->
+    <h1>{{ recipe.name }}</h1>
 
-      <dialog id="save-dialog" class="save-dialog" aria-labelledby="save-dialog-title">
-        <form id="save-form" class="save-dialog-body" method="post"
-              action="{% url 'accounts:recipe_saved_lists' recipe.pk %}">
-          {% csrf_token %}
-          <h2 id="save-dialog-title">Save to list</h2>
 
-          <ul id="save-lists" class="save-lists">
-            {% for saved_list in my_lists %}
-              <li data-name="{{ saved_list.name }}">
-                <label>
-                  <input type="checkbox" name="lists" value="{{ saved_list.pk }}"
-                         {% if saved_list.has_recipe %}checked{% endif %}>
-                  {{ saved_list.name }}
-                </label>
-                <a href="{% url 'saved_list_detail' user.username saved_list.pk %}" class="hint">view</a>
-              </li>
-            {% empty %}
-              <li id="save-empty" class="hint">No lists yet. Create one below.</li>
-            {% endfor %}
-          </ul>
+    <!-- meal type (only when set) -->
+    {% if recipe.meal_type %}
+      <h3 class="meal-type"> · <em>{{ recipe.get_meal_type_display }}</em></h3>
+    {% endif %}
+  </div>
 
-          <div class="save-new">
-            <input type="text" id="new-list-name" maxlength="100" placeholder="New list name">
-            <button type="button" id="new-list-btn">Create</button>
-          </div>
-          <p id="save-error" class="save-error" role="alert" hidden></p>
+  <!-- inine "+Save" "★ I tried this" buttons -->
+  <div class="recipe-actions">
+    {% if user.is_authenticated %}
+      <!-- Save to list menu -->
+      <div class="save-menu" id="save-menu">
+        <button type="button" id="save-open" class="link-btn" aria-haspopup="dialog">+ Save</button>
 
-          <div class="save-dialog-actions">
-            <button type="button" id="save-cancel">Cancel</button>
-            <button type="submit">Save</button>
-          </div>
-        </form>
-      </dialog>
+        <dialog id="save-dialog" class="save-dialog" aria-labelledby="save-dialog-title">
+          <form id="save-form" class="save-dialog-body" method="post"
+                action="{% url 'accounts:recipe_saved_lists' recipe.pk %}">
+            {% csrf_token %}
+            <h2 id="save-dialog-title">Save to list</h2>
+
+            <ul id="save-lists" class="save-lists">
+              {% for saved_list in my_lists %}
+                <li data-name="{{ saved_list.name }}">
+                  <label>
+                    <input type="checkbox" name="lists" value="{{ saved_list.pk }}"
+                           {% if saved_list.has_recipe %}checked{% endif %}>
+                    {{ saved_list.name }}
+                  </label>
+                  <a href="{% url 'saved_list_detail' user.username saved_list.pk %}" class="hint">view</a>
+                </li>
+              {% empty %}
+                <li id="save-empty" class="hint">No lists yet. Create one below.</li>
+              {% endfor %}
+            </ul>
+
+            <div class="save-new">
+              <input type="text" id="new-list-name" maxlength="100" placeholder="New list name">
+              <button type="button" id="new-list-btn">Create</button>
+            </div>
+            <p id="save-error" class="save-error" role="alert" hidden></p>
+
+            <div class="save-dialog-actions">
+              <button type="submit" class="success-btn">Save</button>
+              <button type="button" id="save-cancel" class="danger-btn">Cancel</button>
+            </div>
+          </form>
+        </dialog>
+      </div>
+
+      <!-- "tried this recipe" button -->
+      <form id="tried-form" method="post" action="{% url 'accounts:recipe_tried_toggle' recipe.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="tried" value="{% if tried %}0{% else %}1{% endif %}">
+        <button type="submit" id="tried-btn" class="link-btn" aria-pressed="{% if tried %}true{% else %}false{% endif %}">
+          {% if tried %}★ Tried it{% else %}★ I tried this{% endif %}
+        </button>
+      </form>
+    {% else %}
+      <span class="hint"><a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Log in</a> to save or mark this recipe as tried.</span>
+    {% endif %}
+
+    <!-- notes: "| Saved in … · Tried by N users" -->
+    <div class="recipe-notes">
+      {% if user.is_authenticated %}
+        <span id="saved-in" class="hint" data-all-url="{% url 'saved_lists' user.username %}">{% if saved_in %}Saved in
+          {% for saved_list in saved_in|slice:":3" %}<a href="{% url 'saved_list_detail' user.username saved_list.pk %}">{{ saved_list.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}{% if saved_in|length > 3 %} and <a href="{% url 'saved_lists' user.username %}">{{ saved_in|length|add:"-3" }} more.</a>{% endif %}{% endif %}</span>
+      {% endif %}
+      <span id="tried-count" class="hint" {% if not tried_count %}hidden{% endif %}>Tried by <span id="tried-num">{{ tried_count }}</span> user<span id="tried-s">{{ tried_count|pluralize }}</span></span>
     </div>
-  {% else %}
-    <p class="hint"><a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Log in</a> to save this recipe to a list.</p>
-  {% endif %}
+  </div>
 
+
+  <div class="in-line">
+
+    <!-- Display Recipe Type -->
+    <p class="hint">{{ recipe.classification_label }}
+    <!-- View original link -->
+    {% if show_original %}
+      · <a href="{% url 'foods:recipe_imported' recipe.original_id %}">View imported copy</a>
+    {% endif %}
+    </p>
+
+    <!-- "Source: <source>" line -->
+    <p class="hint">
+      Source: {{ recipe.source_label }}
+    {% if recipe.source_url %}
+      · <a href="{{ recipe.source_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ recipe.source_url|truncatechars:50 }}</a>
+    {% endif %}
+      · Added by  
+    <!-- "Added by: <user>" line -->
+      {% if recipe.created_by %}
+        <a href="{% url 'user_profile' recipe.created_by.username %}">{{ recipe.created_by.username }}</a>
+      {% else %}
+        Unknown
+      {% endif %}
+    <!-- "Modified by: <user>" line -->
+      {% if recipe.modified_by %}
+        · Modified by
+        <a href="{% url 'user_profile' recipe.modified_by.username %}">{{ recipe.modified_by.username }}</a>
+      {% endif %}
+    </p>
+
+  </div>
 
   {% if recipe.classification == "imported" %}
     {% if user.is_authenticated and recipe.original_id %}
@@ -86,26 +128,8 @@
   {% elif can_edit %}
     <p><a href="{% url 'foods:recipe_edit' recipe.pk %}">Edit recipe</a></p>
   {% endif %}
-  <p class="hint">
-  <!-- "Source: <source>" line -->
-    Source: {{ recipe.source_label }}
-  {% if recipe.source_url %}
-    · <a href="{{ recipe.source_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ recipe.source_url|truncatechars:50 }}</a>
-  {% endif %}
 
-    · Added by  
-  <!-- "Added by: <user>" line -->
-    {% if recipe.created_by %}
-      <a href="{% url 'user_profile' recipe.created_by.username %}">{{ recipe.created_by.username }}</a>
-    {% else %}
-      Unknown
-    {% endif %}
-  <!-- "Modified by: <user>" line -->
-    {% if recipe.modified_by %}
-      · Modified by
-      <a href="{% url 'user_profile' recipe.modified_by.username %}">{{ recipe.modified_by.username }}</a>
-    {% endif %}
-  </p>
+
 
   <h2>Description</h2>
   <p>{{ recipe.description }}</p>
@@ -126,6 +150,67 @@
       {% endfor %}
     </div>
   {% endif %}
+
+  <!-- alternative recipe suggestions -->
+  {% if alternatives %}
+    <div class="flag-suggest" role="note">
+      <strong>Try instead:</strong>
+      <ul>
+        {% for alt in alternatives %}
+          <li>
+            <a href="{% url 'foods:recipe_detail' alt.pk %}">{{ alt.name }}</a>
+            <span class="flag-badge flag-badge--via">{{ alt.classification_label }}</span>
+            {% if alt.shared %}<small>{{ alt.shared }} shared ingredient{{ alt.shared|pluralize }}</small>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <!-- ingredient substitution -->
+  {% if substitutes %}
+    <div class="flag-suggest flag-suggest--swap" role="note">
+      <strong>Or swap an ingredient:</strong>
+      <ul>
+        {% for item in substitutes %}
+          <li>
+            {{ item.line.ingredient.name }} &rarr;
+            {% for sub in item.subs %}
+              <a href="{% url 'foods:recipe_create' %}?from={{ recipe.pk }}&swap={{ item.line.ingredient_id }}:{{ sub.pk }}">{{ sub.name }}</a>{% if not forloop.last %}, {% endif %}
+            {% endfor %}
+          </li>
+        {% endfor %}
+      </ul>
+      <small>Opens a customised copy with the swap filled in. Nothing is saved until you press Save.</small>
+    </div>
+  {% endif %}
+
+  <!-- defining ingredient flagged -> same meal type recipes -->
+  {% if defining %}
+    <div class="flag-suggest flag-suggest--type" role="note">
+      <strong>{% for line in defining %}{{ line.ingredient.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong>
+      {{ defining|length|pluralize:"is,are" }} what makes this recipe, so {{ defining|length|pluralize:"it,they" }} can't be swapped.
+      {% if same_type %}
+        <br>Other {{ recipe.get_meal_type_display|lower }} recipes:
+        <ul>
+          {% for alt in same_type %}
+            <li>
+              <a href="{% url 'foods:recipe_detail' alt.pk %}">{{ alt.name }}</a>
+              <span class="flag-badge flag-badge--via">{{ alt.classification_label }}</span>
+              {% if alt.shared %}<small>{{ alt.shared }} shared ingredient{{ alt.shared|pluralize }}</small>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% elif not recipe.meal_type %}
+        <br><small>Set a meal type on this recipe to see similar recipes.</small>
+      {% endif %}
+      <p class="suggest-more">
+        Can't find what you're looking for?
+        <a href="{% url 'foods:recipe_import' %}"><strong>Try the API Search/Import</strong></a>
+      </p>
+    </div>
+  {% endif %}
+
 
   <div id="fallback-notice" class="fallback-notice" role="status" hidden>
     <strong>Estimated:</strong> <span class="fallback-list"></span>.
@@ -163,5 +248,4 @@
 
   <h2>Instructions</h2>
   <pre>{{ recipe.instructions }}</pre>
-  <a href="{% url 'foods:recipe_list' %}">&larr; All recipes</a>
 {% endblock %}

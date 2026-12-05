@@ -138,7 +138,7 @@ MAILERS = {
 
 # Login Settings
 LOGIN_URL = 'accounts:login'
-LOGIN_REDIRECT_URL = 'foods:recipe_list'
+LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'home'
 AUTH_USER_MODEL = 'accounts.User'       # Points User model to accounts.User to use custom User model
 

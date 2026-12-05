@@ -51,6 +51,13 @@
       {{ form.servings }}
     </p>
 
+    <p class="form-field">
+      {{ form.meal_type.errors }}
+      <label for="{{ form.meal_type.id_for_label }}">Meal type:</label>
+      {{ form.meal_type }}
+    </p>
+
+
 
     <fieldset>
       <legend>Ingredients</legend>

@@ -1,0 +1,119 @@
+CHANGELOG - 2026-12-04
+
+Recipe detail suggestions (foods/views.py, templates/foods/recipe_detail.html)
+------------------------------------------------------------------------------
+- "Try instead" box: other recipes with no flagged ingredients
+  (direct or through a base ingredient). Matched on recipe name
+  words, ignoring flagged ingredient/base words and stop words
+  ("classic", "traditional", "easy", ...). Same meal type only when
+  the recipe has one. Ranked by shared (unflagged) ingredients.
+- "Or swap an ingredient" box: up to 4 substitutes per flagged
+  ingredient. Picks unflagged ingredients in the same category or a
+  related group (meat/poultry/seafood/fish); generic categories
+  ("other", etc.) also need a shared form word (e.g. "broth").
+  Ranked by form word ("ground"), same category, then usage; best
+  one per category first. Ingredients still named after the flagged
+  one ("Wagyu beef slice") are skipped.
+- Swap links open the Add Recipe form as a copy
+  (?from=<recipe pk>&swap=<old id>:<new id>). Only the ingredient
+  line is swapped; the recipe name is kept. Nothing saved until
+  Save. A copy keeps the source recipe's source/original link
+  (imported -> Customised) and meal type, and redirects to the new
+  recipe. A custom recipe copy needs a new name (unique-name rule).
+- Defining ingredients: a flagged ingredient whose name matches a
+  dish word in the title (Recipe.DISH_WORDS, e.g. "Apple Pie" +
+  "Pie dough", "Beef Tacos" + "Hard taco shell") gets no swaps.
+  A purple box says it can't be swapped and lists other recipes of
+  the same meal type without flagged ingredients.
+- Base ingredient flags now carry up: Ground beef (base Beef) shows
+  "Dislike via Beef" when Beef is flagged, in the warning and the
+  ingredient table. One level only.
+- Helpers: _name_words, _singular/_singular_words, _defining_ids,
+  _without_flagged, _rank_by_shared, _alternative_recipes,
+  _ingredient_substitutes, _same_type_recipes, _subject_and_form,
+  _parse_swap, _copy_initial.
+
+Ingredient list (templates/foods/ingredient_list.html)
+------------------------------------------------------
+- Heading gets the same dropdown menu as Recipes: "Show ingredient
+  categories" (replaces the "Categories ->" link) and, when logged
+  in, "+ New ingredient".
+- Inline add textfield + button removed; "+ New ingredient" opens a
+  popup (reuses list_create.js / #create-dialog), posting to the
+  same page.
+- After adding, the notice bar shows an "Undo" button
+  (message extra_tags="undo-ingredient", id kept in
+  session["undo_ingredient"]). Undo deletes the new ingredient once;
+  if it's already used in a recipe it is kept (ProtectedError).
+- New view ingredient_undo, URL ingredients/<pk>/undo/
+  (login + POST only).
+
+Recipe list (templates/foods/recipe_list.html)
+----------------------------------------------
+- Diet labels now come from the DietLabel table (chip order = admin
+  "order"); ?label=<key> URLs unchanged.
+
+Models (foods/models.py)
+------------------------
+- New DietLabel (key, name, blocked_categories M2M, order) with
+  recipe_filter(); new DietLabelException (label FK, word; matched
+  as a whole word, case-insensitive). Sugar free seeded with
+  splenda, stevia, sucralose, erythritol, monk fruit, xylitol,
+  aspartame, saccharin, allulose.
+- Removed Recipe.DIET_LABELS and Recipe.diet_label_filter.
+- Recipe.meal_type (MealType choices: breakfast, appetizer, soup,
+  salad, main, side, dessert, snack, drink; blank allowed).
+- Recipe.DISH_WORDS: dish word -> ingredient words that make it.
+- IngredientCategory.RELATED_CATEGORIES + related_names() (moved
+  from views).
+
+Forms / import / export
+-----------------------
+- added meal_type field
+
+Admin (foods/admin.py)
+----------------------
+- DietLabel admin: list shows blocked categories and exceptions,
+  editable order, key prefilled from name, category picker,
+  exceptions edited inline.
+
+
+Tried Recipe Feature
+----------------------
+Models / DB
+- New accounts.RecipeTried model (user, recipe, tried_on)
+
+Backend
+- New POST endpoint accounts:recipe_tried_toggle (/accounts/tried/recipe/<pk>/).
+  Takes tried=1/0 and returns JSON {tried, count}. Login required (401 JSON otherwise).
+- recipe_detail now passes `tried` (current user's state) and `tried_count`.
+- user_profile now passes `tried_count`.
+- New public page user_tried (/user/<username>/tried/) listing the recipes a user
+  has tried, with dates.
+
+Recipe detail page
+- New "★ I tried this" / "★ Tried it" toggle button next to "+ Save".
+- New "Tried by N user(s)" counter, visible to everyone, hidden when 0.
+- Logged-out message changed to "Log in to save or mark this recipe as tried."
+- New static/js/recipe_tried.js: fetch-based toggle that updates the label, aria-pressed
+  and the counter without reloading.
+
+Profile
+- New "★ Tried Recipe(s)" stat card linking to the tried-recipes page.
+- New template accounts/user_tried.html.
+
+
+Navbar User Menu (Login/Logout area)
+---------------------------
+
+- Replaced "Logged in as" link, Settings link and Log out button with a
+    <details class="user-menu"> dropdown.
+- Toggle shows "Logged in as: <username> ▾".
+- Menu items: Profile, Settings, Log out (logout stays a POST form with CSRF).
+  - Profile and Settings get aria-current when active.
+
+- dropdown_menu.js
+  - Handles both .heading-menu and .user-menu.
+  - Closes open menus on outside click and on Escape (focus returns to toggle).
+  - Buttons inside .heading-menu close the menu on click.
+  - Only one menu stays open at a time.
