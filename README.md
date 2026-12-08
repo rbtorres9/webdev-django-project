@@ -2,116 +2,106 @@
 ## CSCE A490 Web Development
 Fall 2026
 
-### Project Idea 2
-#### Dietary/Nutrition Management App
-##### Purpose
-  - Generate meal alternative options for specific diet goals or management, and promote health-conscious meal prep and overall wellness
-##### Intended Users 
-  - Any users who want to work on specific wellness goals and users with specific "food-sensitive" health conditions (e.g. diabetic) to make desired foods/meals possible and enjoyable.
-##### Core Actions
-  - User Input Field that would contain meal name, draw its recipe ingredients from the backend, then output results for potential ingredient alternatives if possible, or a scaled-down portion suggestion if not.
-  - Simple weekly meal planner
-  - Potentially a daily calorie logger
-##### Stored Data
-  - User profile that may include food-sensitive health conditions (e.g. diabetic), and dietary goal (e.g. target weight loss)
-  - Stores approved/working meal ingredient alternatives for easy fetching
-  - Log food/meal history
-  - Food recipe APIs potentially could be utilized
+# Final Project Deliverable 
+## Simple Recipe Database
+### Purpose
+  - A Recipe Database that allows flexible Recipe look-up with API integration, Recipe Customisation to allow users to customise their own version that meets their dietary needs or food preferences. 
+### Intended Users 
+  - Any users who want to explore interesting recipes and users with specific "food-sensitive" health conditions (e.g. diabetic) or food preferences to make desired foods/meals possible and enjoyable.
+### Core Actions
+  - **Recipe Tab** 
+    - List of Recipes available in the current database
+    - Helper filters and flexible search bar
+    - Quick Recipe filter tags (dairy free, sugar free, etc)
+  - **Add Recipes through an API**, import unedited (treated as 'originals') or customise recipe details before adding
+  - **Flexible Add ingredients options**: add details such as texture (melted, chopped, ...), unit type (Mass/Volume/Count), Units (both metric and imperial (US)), tbsp/tsp/cup applying to both unit types, and add unit description available to end-users
+  - **Recipe Details View**: 
+    - Flexible Unit Conversion options (Metric/US) and inline scaling (oz -> cup) 
+    - Ingredient Flagging according to User's set flags (allergy/restriction/dislike) that serves as easy hints on what they could customise on recipe 
+    - Other related recipe suggestions
+  - **Profile page**
+    - Provides Recipe counter cards to show how many Recipes the user has created/imported/customised and list them
+    - Stores the user's saved lists with custom names (e.g. Cheesy meals, Desserts Catalog, etc)
+  - **A simple User Dashboard**
+    - Activity bar: New recipes added by users across the site
+    - Tried Recipes bar: Ranking of Recipes based on the count of users who tried the recipe
+    - List Explorer: Search available lists in the databases created by other users
+### Stored Data
+  - **User**: name, username, recipes created/imported/customised, user set food flags (allergy, restriction, dislikes)
+  - **Recipe**: imported from API -> also stores the original, JSON-structured copy for a local-api fetch behaviour and caching; User Entry denotes Recipes written by hand and saved (with available source URL field); and Customised Recipes whenever a user saves a Recipe from "Customise this Recipe" AND when they actually make any changes.
+  - **Named Recipe List** creatable by users
+  - **"Tried this recipe"** feature -> stored as a counter for Recipe "Popularity" feature
 
 
-### Project Check In 01
+## Project Layout - Quick Overview
 
-#### Changelog
-   - Initialised django project: 'config' folder containing global project configurations (mostly on settings.py and urls.py)
-   - Initialised 'foods' app: containing models Recipes and Ingredients for now
-   - Recipe Model contains a many-to-many relation field for Ingredients
-   - Ingredients Model contains only name for now
-   - Implemented basic HTML/CSS/JS: organised some files from the base files/layout into separate ones for each page and/or function
-   - Base HTML view contains tabs for Recipe and Ingredients, each listing corresponding categories. Confirmed pulling data from database thru /admin dashboard
-   - Implemented some navigation rules: redirect page to /foods/recipes/
-   - Implemented form functions with JS and some backend checks: ingredients can be added thru Recipe Add Form, but does not apply the changes to database until Save is pressed.
-   - Layouted Ingredient List Search form to properly manage the display at "/foods/ingredients/q=<item>" in the URL. Empty query does nothing, and both no results and matched results have the 'back to all ingredients' link
+`accounts/`
+- Contains User model and related information
+- User-set configs such as Ingredient/Category flags (allergy, restriction, dislikes), SavedLists, and RecipeTried
+- Views contains the login/logout/register endpoints, profile settings, recipe counters, saved lists, and dashboard
 
-#### To Be Added/Fixed
-  - Modify button for Recipe
-  - Amounts/Quantity field for each Ingredients (e.g. Ingredient: Salt - 5 grams)
-  - Toggle for measurement conversion (grams <-> tsp, oz <-> cups, etc)
+`foods/`
+- Contains Recipe, Ingredient, and its related models (RecipeIngredient, IngredientCategory, IngredientWeight), Unit, and DietLabel
+- Views contain several helpers to implement page navigation behaviours (e.g. pagination), data handling logics (e.g. `_copy_initial` for pre-filling forms) and HTTP request guards (e.g. `@Require_POST unit_add` with `is_authenticated` checks)
+- Models implement inner classes for classification/labels (e.g. `class MealType` in `Recipe`) and defined lists (e.g. `CLASSIFICATIONS` in `Recipe`)
+- API components and methods are separated through a subfolder `recipe_apis`. API related models and views are then placed here.
+- File-handing and JSON data processing related functions are placed inside `special_utils` subfolder
+- `utils.py` still contains the functions to parse API/JSON data to our local forms. It also contains parsing helpers for special characters such as fractions.
 
-##### Notes
-  - .env file ignored from commit (no .env file at the moment anyway)
-  - db.sqlite3 ignored. New data needed for testing
+`templates/`, `static/css`, `static/js`
+- Each Django app gets its own template subfolder (`templates/accounts`, `templates/foods`)
+- `templates/includes`, `templates/errors` treated as base template components. `templates/registration` also treated as base components despite being part of `accounts` url endpoints.
+- static subfolders share the global and page-specific CSS and JS elements. JS scripts are properly named to emphasise their purposes easier and where they are used.
 
+### User-facing Web App Views and Routes
 
-### Project Check In 02
+#### Global
+- Navigation bar
+- Response message/notification box that appears when a CRUD action is performed in the site
 
-#### Changelog
-  - Unit Conversion: US/Metric toggle, Unit Conversion drop-down selection, Servings Scaling number input field
-  - Implemented helper function that converts json format inputs to a clean view for HTML parsing, under utils.py. This is to set up future API source inputs for recipes.
-  - Implemented flags for allergies, restrictions, dislikes, etc (potentially could add more later). Toggles apply to recipe views as warnings.
-  - Implemented login behaviour. Wrapped add/edit/delete components to require login. Wrapped flagging features as well, as it is a feature for logged in users.
-
-
-#### To Be Added/Fixed
-  - Working User/Account model so that features such as ingredient flagging and unit measurements preferences are stored per user.
-  - Implement an ingredient substitute for flagged recipes
-  - Implement a recipe suggestion when viewing recipes that are virtually undoable (i.e. cannot substitute eggs with anything else for Omelette, as it is the main defining ingredient)
-
-###### Notes
-  - As database is not committed, sample entry provided in recipe_test.txt. Sample json data structure provided below. 
-  - Pasting a list of string (following instructions: ["...", "...", ...] according to json format) will auto convert to numbered list after save (applies to admin panel too). Text wrapped with ("") also converts to remove the symbol, to follow overall json format conversion.
-
-
-
-### Project Check In 03
-
-#### Changelog
-  - Added custom User model through extending django.contrib.auth.models User via AbstractUser
-    - for user auth behaviours, used get_user_model() to obtain auth credentials, as on settings.py AUTH_USER_MODEL is now pointing to the custom-defined User from accounts/models.py
-  - Flags are now per user, with POST method sent to the server on toggle (thru ingredient_flag.js)
-  - Search component implemented with responsive text input. Triggers search filter as user types.
-  - Implemented "Import from API" and "Export as JSON" functionalities. This eases up test development for APIs and other backend functions.
-    - .env file will be provided on submission note, specifically for the recipe api key. Current API source tested and imported: recipeapi.io
-  - Included Source field on Recipe model that will be utilised for linking user modified recipe details
-  - User page available thru /user/`<username>`. Currently only has the recipe_created counter and link to recipes imported/created by the user.
+#### Recipe views
+-  `/foods/recipes`: **recipe_list**
+    - Filters:
+        - ['Imported from API', 'Customised', 'User Entry']: Recipe Classifications. puts URL query `?hide=<classification>`
+        - ['Dairy free', 'sugar free', ...]: DietLabel. puts URL query `?label=<diet_label>`
+    - Two query boxes: 
+        - Left: Search recipes or ingredients
+        - Right: exclude ingredient(s)
+        - Press 'Search' button -> puts URL query `/?q=<search>&exclude=<ing_exclude>`
+    - Pagination (10, 20=default, 50, 100)
+    - In-line '▼' button that shows a dropdown menu: 
+        - "+ Add Recipe": sends to `foods/recipes/new`
+        - "Export JSON": downloads the json file for the current recipe_list
+        - "Imported Recipes": sends to `foods/recipes/imported` -- list of saved original recipes from the "Import from API" feature (directly saves import data when 'Import' is pressed)
+- `/foods/recipes/<recipe_id>`: **recipe_detail**
+- `/foods/recipes/new`: **recipe_create**
+- `foods/recipes/import`: **recipe_import**
 
 
-#### To Be Added/Fixed
-  - Implement an ingredient substitute for flagged recipes
-  - Implement a recipe suggestion when viewing recipes that are virtually undoable (i.e. cannot substitute eggs with anything else for Omelette, as it is the main defining ingredient)
-  - Implement a "fork" feature where users can modify and create their own version of an existing recipe
+#### Ingredient views 
+- `/foods/ingredients`: **ingredient_list**
+    - Lists the `Ingredient` entries from the database
+    - User flags (allergy, restriction, dislike) for ingredients are interactable here, through a toggle that sends POST request via JS async handlers
+    - For accidental Adds: 
+        - Delete Option at the right side of each entries
+        - Undo Option inline in response notification box
+    - Search box for search ingredients
+    - In-line '▼' button that shows a dropdown menu: 
+        - "Show Ingredient Categories": directs to `foods/ingredits/categories` -- categories_list view, same user flag features but for categories.
+        - "+ New Ingredient": Pop-up dialog box
 
-###### Notes
-  - .env file will be provided on submission note, specifically for the recipe api key. Current API source tested and imported: recipeapi.io
+#### Accounts and User views: 
+- `/accounts/login/`, `/accounts/register`, `/accounts/settings`
+- `/user/<username>`, `/user/<username>/saved`
+- `/dashboard`
+
+## Key Production Desings and Decisions
+- **Special Utils (`foods/special_utils`)** that handles API data, for things such as processing and local portability (`json_views.py`, `recipe_to_json.py`). Used to have an Export JSON function to easily test API import functionality (dropped as it is not a functional requirement for a user-story standpoint), but such function could be utilised for an idea like sharing list/recipes data easily between users
+- **API Components**: Separated from the `foods/` app as a subfolder with its own and relevant methods, views, and models. The main idea was to separate the whole API feature and allow for flexible implementation such as adding more API sources, ingredient/product databases APIs (this was actually planned with an API key from USDA already, but unimplemented in the current project state)
+- **Templates in the base folder**: initial idea and implementation was base files (`base.html`, static css and js files that are shared across the web app) might be cleaner laid out if they are in the base directory (outside 'apps'), and templates for each features are on their appropriate apps folder (e.g. `recipe_list` itself should be in `foods`, etc). This introduced navigation problems (through the codes and templates) in development. Everything is moved into the base directory's templates folder now, which made it easier to track templates for modifications.
+- **Web interactions**: balances the use of JS (for handling requests while remaining on the page e.g. flag toggles, pop-up boxes), and the use of inner classes and lists in models and views fields (e.g for handling search queries and popup submissions)
+- **Adding "Categorical"/"Selection" data**: *((e.g. Units, IngredientCategory (dairy, meat, sweetener, etc), DietLabels, etc)* the realised design decision is that if a table field is expandable (and if it's used for more than ordering/filtering), **make it a class Model** instead of creating an inner class inside models (e.g. `class Type: [ALLERGY, RESTRICTION, DISLIKE]` inside `IngredientFlag` model) or a defined list choices (e.g. `CLASSIFICATIONS = ['imported', 'customised', 'user']` in `Recipe` model), since these are hardcoded.
 
 
-### Project Check In 04
-
-#### Changelog
-- Implemented RecipeOriginal model to serve as a local database/api for recipes fetched from api sources.
-  - Stores the recipe_name, source_name: which api, source_ref: recipe id # from source api, fetched_at: last updated
-  - Every Recipe entry will have a link to the RecipeOriginal. Unmodified RecipeOriginal counts as a Recipe object in the list. RecipeOriginal are read-only, and can only be deleted on admin/backend server-side.
-  - RecipeOriginal's detail view contains a "Check API for update". This only updates the RecipeOriginal object, and the Recipe entry would have to be manually edited/recreated to reflect the updated changes.
-
-- Added Unit model, for the purpose of storing new unit types from api or manual user input (via recipe_create)
-  - Refactored unit options on forms to have a proper grouping (mass, volume, count), and have all the known unit scale readily available.
-
-- Removed import options, which only had the purpose of testing importing and handling api json structures.
-
-- Implemented Ingredient Categories (e.g., dairy, gluten), to utilise the category field from the api data. This is then utilised to help with grouping ingredients easily for classification to aide with existing feature (ingredients flagging for allergies, restrictions, and dislikes)
-
-- Added Base model to handle the logic of a bigger ingredient having base ingredients (e.g. "coconut ice cream" -> "coconut", "ice cream" -> milk)
-
-#### To be added
-- More user info and UI design, and broader recipe sharing/publish interface
-  - Customised Recipe listing 
-    - User personal recipe list (current Recipe tab displays all which would likely be an "explore recipe" feature)
-    - Save recipe option
-  - Recipe rating
-- Recipe suggestions based on the active ingredients flag on the current user
-  - Alternative ingredient suggestions
-  - Alternative recipe suggestion if no viable ingredient alternatives can be applied for given recipe
-- Foods Datase API (already have keys) that can be used to suggest ready-made products as alternative to Recipe or Ingredients
-
-##### Notes
-- .env file will be provided on submission note, specifically for the recipe api key. Current API source tested and imported: recipeapi.io
-- Proposed calorie tracker/logger, portion management, and weekly meal planner will be dropped for the final app product/project submission. 
+### AI Use Disclosure
+AI (LLM prompts, Claude) used for consultation on project structure, implementation, and error debugging. AI-generated code snippets are used for the last few features implemented. However, design, functionality, and component ideas and implementation remain my ownership.
