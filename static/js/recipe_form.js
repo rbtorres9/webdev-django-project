@@ -147,7 +147,7 @@
   }
 
 
-  // --- ADDED: on save, ask for missing tsp/tbsp/cup -> g weights ---
+  // on save, ask for missing tsp/tbsp/cup -> g weights ---
   const recipeForm = document.getElementById('recipe-form');
   const weightEl = document.getElementById('weight-data');
   const FILLED = (weightEl && JSON.parse(weightEl.textContent)) || {};

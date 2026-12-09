@@ -105,7 +105,6 @@ def user_recipes(request, username):
         "profile_user": profile_user,
         "recipes": recipes,
         "kind_label": labels.get(kind),
-        # --- CHANGE: bulk delete only for the owner, only on Customised / Created ---
         "kind": kind,
         "can_delete": request.user == profile_user and kind in DELETABLE_CLASSES,
     })

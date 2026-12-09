@@ -216,12 +216,23 @@
     <strong>Estimated:</strong> <span class="fallback-list"></span>.
     These amounts use a default weight because the real weight for that ingredient isn't set yet.
   </div>
-
+  <!-- Units Toggle Bar -->
   <fieldset class="unit-toggle">
     <legend>Units</legend>
     <label><input type="radio" name="units" value="original" checked> Original</label>
     <label><input type="radio" name="units" value="metric"> Metric</label>
     <label><input type="radio" name="units" value="us"> US</label>
+    <!-- image menu button at the right side -->
+    <span class="hint image-menu-hint">Click this to show the conversion chart &rarr;</span>
+    <details class="heading-menu image-menu">
+      <summary aria-label="Show unit chart" title="Also trust these numbers more for now...">&#x1F5BC</summary>
+      <div class="image-panel">
+        <a href="{% static 'img/conversion_chart.jpg' %}" target="_blank" rel="noopener" title="Open full size in a new tab">
+          <img src="{% static 'img/conversion_chart.jpg' %}" alt="Unit conversion chart" loading="lazy">
+        </a>
+      </div>
+    </details>
+
   </fieldset>
   <button type="button" id="reset-units">Reset to original</button>
   {{ unit_data|json_script:"unit-data" }}
@@ -247,5 +258,10 @@
   </ul>
 
   <h2>Instructions</h2>
-  <pre>{{ recipe.instructions }}</pre>
+  <!-- split the instructions into lines so that they can be formatted as separate list -->
+  <ul class="instructions">
+    {% for step in recipe.instructions.splitlines %}
+      {% if step.strip %}<li>{{ step }}</li>{% endif %}
+    {% endfor %}
+  </ol>
 {% endblock %}

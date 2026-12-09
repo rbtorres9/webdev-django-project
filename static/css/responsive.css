@@ -48,6 +48,7 @@
   .chip-row { gap: 0.35rem; }
   .heading-menu ul { max-width: calc(100vw - 2rem); }
   .heading-menu ul { left: auto; right: 0; min-width: 0; }
+  .image-menu .image-panel { max-width: calc(100vw - 2rem); }
   .rename-form input { font-size: 1.1rem; width: 100%; }
   .save-dialog { width: calc(100vw - 2rem); }
 

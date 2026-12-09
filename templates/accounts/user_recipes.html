@@ -1,10 +1,8 @@
 {% extends 'base.html' %}
-{# CHANGE: bulk delete script #}
 {% load static %}
 {% block scripts %}
   {% if can_delete %}<script src="{% static 'js/bulk_delete.js' %}" defer></script>{% endif %}
 {% endblock %}
-{# END CHANGE #}
 {% block title %}{{ profile_user.username }}'s recipes{% endblock %}
 {% block content %}
   <p><a href="{% url 'user_profile' profile_user.username %}">&larr; {{ profile_user.username }}</a></p>
