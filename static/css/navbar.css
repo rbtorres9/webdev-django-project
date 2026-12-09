@@ -68,3 +68,6 @@
 .user-menu li a[aria-current] { border-bottom: 0; color: var(--accent); }
 .user-menu form { margin: 0; }
 .user-menu li:last-child { border-top: 1px solid var(--border); margin-top: 0.25rem; padding-top: 0.25rem; }
+/* larger menu symbol for mobile hidden by default */
+.dropdown-mobile { display: none; }
+

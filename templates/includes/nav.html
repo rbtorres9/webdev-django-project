@@ -18,8 +18,9 @@
                         class="is-current"
                     {% endif %}
                 >
-                    Logged in as: <strong>{{ user.username }}</strong>
-                    <span aria-hidden="true">▾</span>
+                    <span class="user-label">Logged in as: <strong>{{ user.username }}</strong></span>
+                    <span class="dropdown-desktop" aria-hidden="true">▾</span>
+                    <span class="dropdown-mobile" aria-hidden="true">▼</span>
                 </summary>
             {% endwith %}
             <ul>

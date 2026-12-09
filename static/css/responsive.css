@@ -1,0 +1,58 @@
+
+.navbar { flex-wrap: wrap; row-gap: 0.5rem; }
+.search-function input { min-width: 0; flex: 1; }
+
+/* Phones / narrow tablets */
+@media (max-width: 640px) {
+
+  main { margin: 1rem auto; padding: 0 0.75rem; }
+  h1 { font-size: 1.5rem; }
+
+  /* Navbar */
+  .navbar { padding: 0.6rem 0.75rem; }
+  .navbar a { margin-right: 0.75rem; }
+  .nav-auth { margin-left: auto; }
+  /* Hide the "Logged in as: user" */
+  .user-label {
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  /* hide small menu symbol in desktop, show larger one in mobile */
+  .dropdown-desktop { display: none; }
+  .dropdown-mobile { display: inline; }
+  .user-menu summary { padding: 0.25rem 0.5rem; }
+
+  /* Header rows and search forms */
+  .page-header { flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  .page-header h1 { margin-right: 0; }
+  .search-function, .inline-form { width: 100%; flex-wrap: wrap; }
+  .search-function input:not([type="hidden"]) { flex: 1 1 8rem; }
+  .search-status { flex-wrap: wrap; gap: 0.25rem 1rem; }
+
+  /* Forms */
+  input, select, textarea, button { font-size: 16px; }
+  .form-row { flex-direction: column; align-items: stretch; gap: 0.25rem; }
+  .form-row input[type="text"] { max-width: none; }
+  .auth-form { max-width: none; }
+
+  /* Tables */
+  th, td { padding: 0.4rem 0.3rem; }
+  #ingredient-lines { display: block; overflow-x: auto; white-space: nowrap; }
+  .flag-cell { white-space: normal; }
+  .flag-toggle-label { display: block; margin: 0.15rem 0; }
+
+  /* Cards, chips, menus, popups */
+  .card-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.6rem; }
+  .stat-card { padding: 0.9rem; }
+  .stat-card-number { font-size: 1.6rem; }
+  .chip-row { gap: 0.35rem; }
+  .heading-menu ul { max-width: calc(100vw - 2rem); }
+  .heading-menu ul { left: auto; right: 0; min-width: 0; }
+  .rename-form input { font-size: 1.1rem; width: 100%; }
+  .save-dialog { width: calc(100vw - 2rem); }
+
+  /* Dashboard */
+  .tried-count { float: none; display: block; }
+  .activity-box, .tried-box { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .tried-box { padding-left: 2rem; }
+}
