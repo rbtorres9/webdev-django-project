@@ -1,4 +1,4 @@
 - create simulation accounts
-- refine test cases in tests.py
-- README follow guideline below
+- refine test cases in tests.py - DONE
+- README follow guideline below - DONE
 - ORM queries: possibly demonstrate filling the data (lots of empty fields at the moment)
