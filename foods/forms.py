@@ -262,5 +262,7 @@ class UnitForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         if cleaned.get("dim") != Unit.COUNT and not (cleaned.get("in_metric") or cleaned.get("in_us")):
-            raise forms.ValidationError("Pick Metric, US, or both.")
+            raise forms.ValidationError("Pick Metric or US.")
+        if cleaned.get("in_metric") and cleaned.get("in_us"):
+            raise forms.ValidationError("Pick only one: Metric or US.")
         return cleaned

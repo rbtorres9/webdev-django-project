@@ -33,6 +33,23 @@ Fall 2026
   - **"Tried this recipe"** feature -> stored as a counter for Recipe "Popularity" feature
 
 
+## Dependencies
+- A recipeapi.io API key: put in RECIPE_API_KEY in .env 
+- db.sqlite3 uncommitted. Fresh copies would require manual adding the entries and reimport of the recipes from API (this will be submitted along with the final submission for ease of test)
+
+### Quick Start
+1. **Clone the repository:** `git clone https://github.com/rbtorres9/webdev-django-project.git`
+2. **Set up virtual environment:** `python -m venv .venv`
+  - On windows: 
+    - Powershell (VSCode Default): `.venv\Scripts\Activate.ps1`
+    - Cmd: `.venv\Scripts\activate.bat`
+  - On Linux (Bash):
+    - `source .venv/bin/activate`
+3. **Install required packages:** `python -m pip install requirements.txt`
+4. **First Initialisation of Migration:** `python manage.py migrate`
+5. **Create superuser:** `python manage.py createsuperuser`
+6. **Run the server:** `python manage.py runserver`
+
 ## Project Layout - Quick Overview
 
 `accounts/`
@@ -57,7 +74,12 @@ Fall 2026
 
 #### Global
 - Navigation bar
-- Response message/notification box that appears when a CRUD action is performed in the site
+  - in Right side: Logged in as: `<username>`. It is a hover button. When clicked, show a dropdown menu:
+    - Profile -> `/user/<username>`
+    - Settings -> `/accounts/settings`
+    - Logout
+  - only shows "Log in" when not `is_authenticated`
+- Response message/notification box that appears when a CRUD action is performed in the site, always appears on top of the page body
 
 #### Recipe views
 -  `/foods/recipes`: **recipe_list**
@@ -74,8 +96,37 @@ Fall 2026
         - "Export JSON": downloads the json file for the current recipe_list
         - "Imported Recipes": sends to `foods/recipes/imported` -- list of saved original recipes from the "Import from API" feature (directly saves import data when 'Import' is pressed)
 - `/foods/recipes/<recipe_id>`: **recipe_detail**
+  - Recipe Name · MealType (dessert, breakfast, main, ...)
+  - "+ Save": pops up "Save to list" form, new list can be created, but nothing is saved until "Save button" is pressed.
+  - "★ I tried this" toggle button (POST/DELETE requests), adds to user's "Tried" counter
+  - Recipe Classification like (Imported from API ? View imported copy; Source; Added by: \<username\>)
+  - "Customise" line: goes to `/foods/recipe/new/?import=<recipe_id>`
+  - Description Section: Serves [\<i\>] uses default serving as was original import, or manual input on create. Changing this value scales below ingredient amounts
+  - Ingredients Section: 
+    - Alert Bars:
+      - "This recipe contains flagged ingredients: `<ing>` `<flag_type>`"
+      - "Try instead: \<li\> recipe in RELATED_CATEGORIES (beef, chicken, ...) && curr_recipe.MealType
+      - "Swap an ingredient: \<li\> `<ing>` -> `<ing_list.filter(ing.category)>` -- Show other ingredients under the same category (e.g. Sweetener: honey, splenda, ...)
+      - "\<ingredient\> is what makes this recipe, so it can't be swapped. Other \<MealType\> recipes: \<li\> Recipes ...
+    - [ Units ● Original ○ Metric ○ US ] [ Reset to Original] : Original radio button set by default
+      - Original follows what are set in original copy, blocks the dropdown buttons for units
+      - Metric/US unblocks them, and scales/converts the ingredient amounts values according to set Unit
+      - flag "chips" in line to see what ingredients are flagged, and via what ingredient base or category if the flags are set from there (e.g. Ground beef (Dislike) (via Beef)) 
+      - Optional hint inline in ingredients
+
 - `/foods/recipes/new`: **recipe_create**
+  - prefilled if route contains `/?import=<recipe_id>`
+  - Ingredient input fields:
+    - Ingredient (name), Texture (melted, chopped...), Quantity, Unit Type (Mass/Volume/Count), Unit (metric/US according to Unit Type field), Optional checkbox, remove checkbox
+    - [+ Add ingredient] button: clicking this adds an empty ingredient line in the form above.
+    - "▶ Unit Missing? Add one": Shows a field for add_unit, with user defined 1 unit = \<amount\> (g or mL, based on 'Type' selection); Metric/US Radio button; [Add Unit]
+    - Nothing is saved until the Save button at the bottom of the form page.
 - `foods/recipes/import`: **recipe_import**
+  - [Search recipes by name][Ingredients]
+    - both are include in query
+  - List matching recipes from recipeapi.io, inline hints (saved locally, in your list) these appears on top first
+  - Applies pagination: 10 from API (unchangeable, since increasing this counts on API's monthly usage limit), locally saved just adds on top of them in the current list page view.
+  - 'Customise' -> `foods/recipes/new/?import=<id>`. Changing anything in this form and pressing Save labels the recipe as 'Customised' else 'Original, Imported from API'
 
 
 #### Ingredient views 
@@ -91,9 +142,16 @@ Fall 2026
         - "+ New Ingredient": Pop-up dialog box
 
 #### Accounts and User views: 
-- `/accounts/login/`, `/accounts/register`, `/accounts/settings`
-- `/user/<username>`, `/user/<username>/saved`
+- `/accounts/login/`, `/accounts/register`, 
+- `/accounts/settings`: User can change first_name, last_name, email, password
+- `/user/<username>`: five stat cards, routes to their corresponding views
+  - Recipes Imported, Recipe Customised, Recipes Created, Saved Lists, Tried Recipes
+- `/user/<username>/saved`: user's saved_lists "Saved lists by \<username\>"
+  - List lines: list name, list's recipe count inside
 - `/dashboard`
+  - Activity: New Recipe added by users across the site
+  - Tried Recipes: Recipe Top, Ranking based on "tried" counter
+  - List Explorer: Search list by name, box below shows Newest lists added by default
 
 ## Key Production Desings and Decisions
 - **Special Utils (`foods/special_utils`)** that handles API data, for things such as processing and local portability (`json_views.py`, `recipe_to_json.py`). Used to have an Export JSON function to easily test API import functionality (dropped as it is not a functional requirement for a user-story standpoint), but such function could be utilised for an idea like sharing list/recipes data easily between users

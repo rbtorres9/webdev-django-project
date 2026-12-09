@@ -95,8 +95,8 @@
         <span id="new-unit-convert">
           <label>1 unit = <input type="number" id="new-unit-base" step="any" min="0">
             <span id="new-unit-base-unit">g</span></label>
-          <label><input type="checkbox" id="new-unit-metric"> Metric</label>
-          <label><input type="checkbox" id="new-unit-us"> US</label>
+          <label><input type="radio" name="new-unit-system" id="new-unit-metric" value="metric" checked> Metric</label>
+          <label><input type="radio" name="new-unit-system" id="new-unit-us" value="us"> US</label>
         </span>
         <button type="button" id="new-unit-save">Add unit</button>
         <span id="new-unit-msg" class="hint"></span>
