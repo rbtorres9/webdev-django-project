@@ -46,7 +46,7 @@ Fall 2026
   - On Linux (Bash):
     - `source .venv/bin/activate`
 3. **Install required packages:** `python -m pip install requirements.txt`
-4. **First Initialisation of Migration:** `python manage.py migrate`
+4. **First Initialisation of Migration:** `python manage.py makemigrations`, `python manage.py migrate`
 5. **Create superuser:** `python manage.py createsuperuser`
 6. **Run the server:** `python manage.py runserver`
 
@@ -160,6 +160,33 @@ Fall 2026
 - **Web interactions**: balances the use of JS (for handling requests while remaining on the page e.g. flag toggles, pop-up boxes), and the use of inner classes and lists in models and views fields (e.g for handling search queries and popup submissions)
 - **Adding "Categorical"/"Selection" data**: *((e.g. Units, IngredientCategory (dairy, meat, sweetener, etc), DietLabels, etc)* the realised design decision is that if a table field is expandable (and if it's used for more than ordering/filtering), **make it a class Model** instead of creating an inner class inside models (e.g. `class Type: [ALLERGY, RESTRICTION, DISLIKE]` inside `IngredientFlag` model) or a defined list choices (e.g. `CLASSIFICATIONS = ['imported', 'customised', 'user']` in `Recipe` model), since these are hardcoded.
 
+
+### Some Known Limitation/Test Cases
+- Ingredient Base needs to be manually set (e.g. "beef bone" should have a base "beef")
+  - Django ORM to test:
+```
+python manage.py shell
+>>>
+from foods.models import Ingredient
+Ingredient.objects.filter(base__isnull=True).count()
+# check which ingredients don't have "beef" set as their base ingredient
+Ingredient.objects.filter(base__isnull=True, name__icontains="beef") 
+# show name and base_name pair of each Ingredient that has "beef" in their name
+Ingredient.objects.filter(base__name__icontains="beef").values_list("name", "base__name")
+
+# to add them:
+b = Ingredient.objects.get(name__iexact="beef")
+targets = Ingredient.objects.filter(base__isnull=True, name__icontains="beef")
+for i in targets:
+  i.base.add(b)
+
+Ingredient.objects.filter(base__isnull=True, name__icontains="beef")  # should be empty now
+Ingredient.objects.filter(base__name__icontains="beef").values_list("name", "base__name") # should have
+                                                                                          # beef on base now
+```
+Potential Solution: implement an algorithm to automatically assign ingredients with ingredient base when the base ingredient appears on their name (future fix)
+- Better decision logic/algorithm for assigning categories in ingredients (e.g. handling 'tomato' as 'fruit' or 'vegetable' logic)
+- Test Cases in each app's `test.py` are available, mainly for form validation and simple data cleaning such as 'case-insensitivity' and 'clean excessive blank spaces'
 
 ### AI Use Disclosure
 AI (LLM prompts, Claude) used for consultation on project structure, implementation, and error debugging. AI-generated code snippets are used for the last few features implemented. However, design, functionality, and component ideas and implementation remain my ownership.
