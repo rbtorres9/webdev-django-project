@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% block title %}{{ profile_user.username }} · Manage Food Flags{% endblock %}
+{% block content %}
+  <p><a href="{% url 'user_profile' profile_user.username %}">&larr; {{ profile_user.username }}</a></p>
+
+  <h1>Manage Food Flags</h1>
+  <p class="search-status"><span>You can add additional flag settings in <a href="{% url 'foods:ingredient_list' %}">Ingredients Page</a></span></p>
+
+  <!-- only enabled flags are listed; unticked ones are turned off when Save is pressed.
+       shown_* = the flags on this page, so Save leaves flags added since then alone -->
+  <form method="post" class="manage-flags">
+  {% csrf_token %}
+  <h2>Categories</h2>
+  {% if not categories %}<p class="hint">No category flags.</p>{% endif %}
+  <table class="ingredient-table">
+    {% for item in categories %}
+      <tr class="{% for flag in item.flags %}flag-{{ flag.value }} {% endfor %}">
+        <td>{{ item.obj.name|capfirst }}</td>
+        <td class="flag-cell">
+          {% for flag in item.flags %}
+            <label class="flag-toggle-label">
+              <input type="hidden" name="shown_category_flag" value="{{ item.obj.pk }}:{{ flag.value }}">
+              <input type="checkbox" name="category_flag" value="{{ item.obj.pk }}:{{ flag.value }}" checked> {{ flag.label }}
+            </label>
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+  </table>
+
+  <h2>Ingredients</h2>
+  {% if not ingredients %}<p class="hint">No ingredient flags.</p>{% endif %}
+  <table class="ingredient-table">
+    {% for item in ingredients %}
+      <tr class="{% for flag in item.flags %}flag-{{ flag.value }} {% endfor %}">
+        <td>{{ item.obj.name }}</td>
+        <td class="flag-cell">
+          {% for flag in item.flags %}
+            <label class="flag-toggle-label">
+              <input type="hidden" name="shown_ingredient_flag" value="{{ item.obj.pk }}:{{ flag.value }}">
+              <input type="checkbox" name="ingredient_flag" value="{{ item.obj.pk }}:{{ flag.value }}" checked> {{ flag.label }}
+              {% if flag.via %}<span class="hint">(via {{ flag.via }})</span>{% endif %}
+            </label>
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+  </table>
+
+  {% if categories or ingredients %}
+    <p class="hint">Untick the flags to remove, then press Save.</p>
+    <button type="submit" class="success-btn">Save</button>
+  {% endif %}
+  </form>
+{% endblock %}

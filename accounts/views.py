@@ -11,13 +11,13 @@ from django.db.models import Q
 from django.utils import timezone
 from django.db.models.functions import Lower
 
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from foods.models import Recipe
+from foods.models import Recipe, Ingredient, IngredientCategory
 
-from .models import SavedList, RecipeTried
+from .models import SavedList, RecipeTried, IngredientFlag, CategoryFlag
 # get_user_model returns whatever model AUTH_USER_MODEL names, so here that’s accounts.User
 from django.contrib.auth import get_user_model
 User = get_user_model()
@@ -118,6 +118,144 @@ def user_tried(request, username):
         "profile_user": profile_user,
         "tried": tried,
     })
+
+# --- Manage Food Flags View ---
+
+# {"value", "label", "via"} for each flag, in IngredientFlag.Type order
+def _flag_items(flags, name_of, via_of=lambda flag: ""):
+    order = {value: i for i, value in enumerate(IngredientFlag.Type.values)}
+    labels = dict(IngredientFlag.Type.choices)
+    items = {}
+    for flag in flags:
+        obj = name_of(flag)
+        item = items.setdefault(obj.pk, {"obj": obj, "flags": []})
+        item["flags"].append({"value": flag.flag_type, "label": labels[flag.flag_type], "via": via_of(flag)})
+    for item in items.values():
+        item["flags"].sort(key=lambda f: order[f["value"]])
+    return sorted(items.values(), key=lambda item: item["obj"].name.lower())
+
+
+# posted "<pk>:<flag_type>" values named `name`, as a set of (pk, flag_type)
+def _posted_flags(request, name):
+    flags = set()
+    for value in request.POST.getlist(name):
+        pk, _, flag_type = value.partition(":")
+        if pk.isdigit():
+            flags.add((int(pk), flag_type))
+    return flags
+
+
+# {(ingredient_id, flag_type): source} / {(category_id, flag_type)} for this user
+def _flag_snapshot(user):
+    ingredients = {(i, t): src for i, t, src in
+                   IngredientFlag.objects.filter(user=user).values_list("ingredient_id", "flag_type", "source")}
+    categories = set(CategoryFlag.objects.filter(user=user).values_list("category_id", "flag_type"))
+    return ingredients, categories
+
+
+# Save: every flag whose box was unticked is turned off; ticked boxes stay on.
+# A browser doesn't send unticked boxes, so the page also posts every flag it showed
+# (shown_*): flags added since the page was opened aren't in there and are left alone.
+# Returns (number of boxes unticked, what Undo needs to put back)
+def _save_flags(request, user):
+    kept_ingredients = _posted_flags(request, "ingredient_flag")
+    before_ingredients, before_categories = _flag_snapshot(user)
+    off_categories = before_categories & (
+        _posted_flags(request, "shown_category_flag") - _posted_flags(request, "category_flag"))
+    off_ingredients = before_ingredients.keys() & (
+        _posted_flags(request, "shown_ingredient_flag") - kept_ingredients)
+    removed = len(off_categories) + len(off_ingredients)
+    with transaction.atomic():
+        for flag in CategoryFlag.objects.filter(user=user).select_related("category"):
+            if (flag.category_id, flag.flag_type) in off_categories:
+                CategoryFlag.set_flag(user, flag.category, flag.flag_type, False)
+        # an unticked category also drops the ingredient flags it synced; put back the ones left ticked
+        # (only if they were still on: one removed in another tab stays removed)
+        existing = set(IngredientFlag.objects.filter(user=user).values_list("ingredient_id", "flag_type"))
+        for ingredient_id, flag_type in kept_ingredients & before_ingredients.keys():
+            if (ingredient_id, flag_type) not in existing:
+                IngredientFlag.objects.get_or_create(user=user, ingredient_id=ingredient_id, flag_type=flag_type)
+        for flag in IngredientFlag.objects.filter(user=user):
+            if (flag.ingredient_id, flag.flag_type) in off_ingredients:
+                flag.delete()
+
+    # Undo restores every flag that went away or changed source (incl. ones a category synced)
+    after_ingredients, after_categories = _flag_snapshot(user)
+    undo = {
+        "categories": [list(key) for key in before_categories - after_categories],
+        "ingredients": [[i, t, src] for (i, t), src in before_ingredients.items()
+                        if after_ingredients.get((i, t)) != src],
+    }
+    return removed, undo
+
+
+# put back the flags from the last Save (stored in the session by user_flags)
+def _restore_flags(user, undo):
+    category_ids = set(IngredientCategory.objects.filter(
+        pk__in=[c for c, _ in undo["categories"]]).values_list("pk", flat=True))
+    ingredient_ids = set(Ingredient.objects.filter(
+        pk__in=[i for i, _, _ in undo["ingredients"]]).values_list("pk", flat=True))
+    with transaction.atomic():
+        for category_id, flag_type in undo["categories"]:
+            if category_id in category_ids:      # skip anything deleted since
+                CategoryFlag.objects.get_or_create(user=user, category_id=category_id, flag_type=flag_type)
+        for ingredient_id, flag_type, source in undo["ingredients"]:
+            if ingredient_id in ingredient_ids:
+                IngredientFlag.objects.update_or_create(
+                    user=user, ingredient_id=ingredient_id, flag_type=flag_type,
+                    defaults={"source": source})
+
+
+# only the owner sees their flags; unticked flags are removed when Save is pressed
+@login_required
+def user_flags(request, username):
+    profile_user = get_object_or_404(User, username=username)
+    if request.user != profile_user:
+        raise Http404
+
+    if request.method == "POST":
+        removed, undo = _save_flags(request, profile_user)
+        if removed:
+            # Undo on the notice bar
+            request.session["undo_flags"] = undo
+            messages.success(request, f"Removed {removed} flag{'s' if removed != 1 else ''}.",
+                             extra_tags="undo-flags")
+        else:
+            request.session.pop("undo_flags", None)
+            messages.info(request, "No changes made.")
+        return redirect("user_flags", username=username)
+
+    category_flags = list(CategoryFlag.objects.filter(user=profile_user).select_related("category"))
+    flagged = {(f.category_id, f.flag_type) for f in category_flags}
+
+    # flags synced from a category say which flagged categories they came from
+    def via(flag):
+        if flag.source != IngredientFlag.Source.CATEGORY:
+            return ""
+        return ", ".join(c.name for c in flag.ingredient.categories.all()
+                         if (c.pk, flag.flag_type) in flagged)
+
+    ingredient_flags = (IngredientFlag.objects.filter(user=profile_user)
+                        .select_related("ingredient").prefetch_related("ingredient__categories"))
+    return render(request, "accounts/user_flags.html", {
+        "profile_user": profile_user,
+        "categories": _flag_items(category_flags, lambda f: f.category),
+        "ingredients": _flag_items(ingredient_flags, lambda f: f.ingredient, via),
+    })
+
+
+# Undo for the last "Removed N flags."
+@login_required
+@require_POST
+def user_flags_undo(request):
+    undo = request.session.pop("undo_flags", None)
+    if not undo:
+        messages.error(request, "That change can no longer be undone.")
+    else:
+        _restore_flags(request.user, undo)
+        messages.success(request, "Flags restored.")
+    return redirect("user_flags", username=request.user.username)
+
 
 # --- Saved List Views ---
 

@@ -235,13 +235,45 @@ class RecipeForm(forms.ModelForm):
             self._update_errors(e)
     
 
+# category and bases are optional: without bases, they're set from the name (Ingredient.set_auto_bases)
 class IngredientForm(forms.ModelForm):
+    category = forms.ModelChoiceField(IngredientCategory.objects.all(), required=False,
+                                      empty_label="Not sure (skip)",
+                                      widget=forms.Select(attrs={'class': 'dialog-input'}))
+    # ingredient names, one "bases" value each (the chips in ingredient_add.js);
+    # names that aren't ingredients yet are added when the form is saved
+    bases = forms.Field(required=False, widget=forms.MultipleHiddenInput)
+
     class Meta:
         model = Ingredient
         fields = ['name']
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'New ingredient'}),
         }
+
+    # typed base names, without blanks (also used to show them again after an error)
+    def typed_bases(self):
+        names = self['bases'].value() or []
+        if isinstance(names, str):
+            names = [names]
+        return [name for name in (" ".join(n.split()) for n in names) if name]
+
+    def clean_bases(self):
+        names = {}                      # lowercase -> as typed, so repeats are dropped
+        for name in self.typed_bases():
+            if len(name) > MAX_NAME:
+                raise forms.ValidationError(f"A base ingredient's name can have up to {MAX_NAME} characters.")
+            names.setdefault(name.lower(), name)
+        return list(names.values())
+
+    @transaction.atomic
+    def save(self, commit=True):
+        self.instance.known_bases = self.cleaned_data['bases']
+        ingredient = super().save(commit)
+        category = self.cleaned_data['category']
+        if commit and category:
+            category.ingredients.add(ingredient)     # also applies users' flags for that category
+        return ingredient
 
 
 class UnitForm(forms.ModelForm):

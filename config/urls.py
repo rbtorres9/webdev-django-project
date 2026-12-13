@@ -31,6 +31,7 @@ urlpatterns = [
     path('user/<str:username>/saved/', account_views.saved_lists, name='saved_lists'),
     path('user/<str:username>/saved/<int:pk>/', account_views.saved_list_detail, name='saved_list_detail'),
     path('user/<str:username>/tried/', account_views.user_tried, name='user_tried'),
+    path('user/<str:username>/flags/', account_views.user_flags, name='user_flags'),
     path('dashboard/', account_views.dashboard, name='dashboard'),
 
     ]

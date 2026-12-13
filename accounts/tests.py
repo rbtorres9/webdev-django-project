@@ -7,6 +7,8 @@ to do any redirections upon errors
 """
 
 
+import re
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -22,13 +24,16 @@ LOGIN_REQUIRED = [
     ("foods:ingredient_list", []),          # POST = "New ingredient"
     ("foods:ingredient_delete", [1]),
     ("foods:ingredient_undo", [1]),
+    ("foods:ingredient_delete_undo", []),
     ("accounts:settings", []),
     ("accounts:saved_list_create", []),
     ("accounts:saved_list_rename", [1]),
     ("accounts:saved_lists_delete", []),
     ("accounts:saved_list_remove_recipes", [1]),
     ("accounts:user_recipes_delete", []),
+    ("accounts:user_flags_undo", []),
     ("dashboard", []),
+    ("user_flags", ["someone"]),
 ]
 
 
@@ -87,3 +92,121 @@ class LoggedOutAccessTests(TestCase):
         self.assertTrue(Ingredient.objects.filter(pk=ingredient.pk).exists())
         # check database if "salt" add went through
         self.assertFalse(Ingredient.objects.filter(name="salt").exists())
+
+
+class ManageFoodFlagsTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from django.contrib.auth import get_user_model
+        from foods.models import IngredientCategory
+        from .models import IngredientFlag, CategoryFlag
+
+        User = get_user_model()
+        cls.owner = User.objects.create_user(username="owner", password="pw12345!")
+        cls.other = User.objects.create_user(username="other", password="pw12345!")
+        dairy = IngredientCategory.objects.create(name="test dairy")    # unique: migrations seed real categories
+        cls.milk = Ingredient.objects.create(name="test milk")
+        cls.peanut = Ingredient.objects.create(name="test peanut")
+        dairy.ingredients.add(cls.milk)
+        CategoryFlag.set_flag(cls.owner, dairy, "allergy", True)        # syncs milk
+        IngredientFlag.objects.create(user=cls.owner, ingredient=cls.peanut, flag_type="dislike")
+        cls.url = reverse("user_flags", args=["owner"])
+
+    def test_owner_sees_only_enabled_flags(self):
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([c["obj"].name for c in response.context["categories"]], ["test dairy"])
+        ingredients = {i["obj"].name: i["flags"] for i in response.context["ingredients"]}
+        self.assertEqual([f["value"] for f in ingredients["test peanut"]], ["dislike"])
+        self.assertEqual(ingredients["test milk"][0]["via"], "test dairy")
+        self.assertContains(response, reverse("foods:ingredient_list"))
+
+    def test_other_users_cannot_see_flags(self):
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_profile_link_only_for_owner(self):
+        profile = reverse("user_profile", args=["owner"])
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(profile), "Manage Food Flags")
+        self.client.force_login(self.other)
+        self.assertNotContains(self.client.get(profile), "Manage Food Flags")
+
+    def flags(self):
+        from .models import IngredientFlag, CategoryFlag
+        return (set(CategoryFlag.objects.filter(user=self.owner).values_list("category__name", "flag_type")),
+                set(IngredientFlag.objects.filter(user=self.owner).values_list("ingredient__name", "flag_type")))
+
+    # open the page and return the form as the browser would send it with only `ticked` left ticked
+    # (None = every box), taking the hidden shown_* values from the page itself
+    def form(self, ticked=None):
+        html = self.client.get(self.url).content.decode()
+        post = {}
+        for kind in ("category_flag", "ingredient_flag"):
+            shown = re.findall(rf'name="shown_{kind}" value="([^"]+)"', html)
+            post[f"shown_{kind}"] = shown
+            post[kind] = [v for v in shown if ticked is None or (kind == "ingredient_flag" and v in ticked)]
+        return post
+
+    def test_save_keeps_ticked_flags(self):
+        self.client.force_login(self.owner)
+        before = self.flags()
+        self.client.post(self.url, self.form())
+        self.assertEqual(self.flags(), before)
+
+    def test_save_removes_unticked_category_and_its_synced_ingredients(self):
+        self.client.force_login(self.owner)
+        # only the peanut box stays ticked
+        response = self.client.post(self.url, self.form([f"{self.peanut.pk}:dislike"]))
+        self.assertRedirects(response, self.url)
+        self.assertEqual(self.flags(), (set(), {("test peanut", "dislike")}))
+
+    def test_ticked_synced_ingredient_stays_when_its_category_is_unticked(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url, self.form([f"{self.milk.pk}:allergy", f"{self.peanut.pk}:dislike"]))
+        self.assertEqual(self.flags(), (set(), {("test milk", "allergy"), ("test peanut", "dislike")}))
+
+    # the page was opened, then flags changed in another tab, then Save was pressed
+    def test_save_from_an_old_page_keeps_flags_added_since(self):
+        from foods.models import IngredientCategory
+        from .models import IngredientFlag, CategoryFlag
+        self.client.force_login(self.owner)
+        post = self.form([])
+        egg = Ingredient.objects.create(name="test egg")
+        IngredientFlag.objects.create(user=self.owner, ingredient=egg, flag_type="allergy")
+        IngredientFlag.objects.create(user=self.owner, ingredient=self.peanut, flag_type="allergy")
+        CategoryFlag.set_flag(self.owner, IngredientCategory.objects.create(name="test nuts"), "allergy", True)
+        response = self.client.post(self.url, post, follow=True)
+        self.assertEqual(self.flags(), ({("test nuts", "allergy")},
+                                        {("test egg", "allergy"), ("test peanut", "allergy")}))
+        self.assertContains(response, "Removed 3 flags.")
+
+    def test_save_from_an_old_page_does_not_bring_back_removed_flags(self):
+        from .models import IngredientFlag
+        self.client.force_login(self.owner)
+        post = self.form()
+        IngredientFlag.objects.filter(user=self.owner, ingredient=self.peanut).delete()
+        self.client.post(self.url, post)
+        self.assertNotIn(("test peanut", "dislike"), self.flags()[1])
+
+    def test_undo_restores_removed_flags_and_their_source(self):
+        self.client.force_login(self.owner)
+        before = self.flags()
+        response = self.client.post(self.url, self.form([]), follow=True)      # untick everything
+        self.assertEqual(self.flags(), (set(), set()))
+        self.assertContains(response, "Removed 3 flags.")    # dairy, milk (synced), peanut
+        self.assertContains(response, reverse("accounts:user_flags_undo"))
+        self.client.post(reverse("accounts:user_flags_undo"))
+        self.assertEqual(self.flags(), before)
+        from .models import IngredientFlag
+        self.assertEqual(IngredientFlag.objects.get(user=self.owner, ingredient=self.milk).source,
+                         IngredientFlag.Source.CATEGORY)
+
+    def test_undo_only_works_once(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url, self.form([]))
+        undo = reverse("accounts:user_flags_undo")
+        self.client.post(undo)
+        response = self.client.post(undo, follow=True)
+        self.assertContains(response, "can no longer be undone")

@@ -5,6 +5,9 @@
   {% if profile_user.get_full_name %}
     <p>{{ profile_user.get_full_name }}</p>
   {% endif %} 
+  {% if user == profile_user %}
+    <p><a href="{% url 'user_flags' profile_user.username %}">Manage Food Flags</a></p>
+  {% endif %}
 
   <div class="card-grid">
     {% for card in cards %}

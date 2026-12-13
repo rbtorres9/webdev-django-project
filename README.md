@@ -22,6 +22,7 @@ Fall 2026
   - **Profile page**
     - Provides Recipe counter cards to show how many Recipes the user has created/imported/customised and list them
     - Stores the user's saved lists with custom names (e.g. Cheesy meals, Desserts Catalog, etc)
+    - "Manage Food Flags" (owner only): lists the user's enabled category and ingredient flags; untick and Save to remove them
   - **A simple User Dashboard**
     - Activity bar: New recipes added by users across the site
     - Tried Recipes bar: Ranking of Recipes based on the count of users who tried the recipe
@@ -59,11 +60,27 @@ Fall 2026
 
 `foods/`
 - Contains Recipe, Ingredient, and its related models (RecipeIngredient, IngredientCategory, IngredientWeight), Unit, and DietLabel
+- `models/` and `views/` are packages split by area, re-exported from their `__init__.py` so imports like `from foods.models import Recipe` and `views.recipe_list` in `urls.py` are unchanged
+  - `models/`: `ingredients.py` (Ingredient, IngredientCategory, IngredientWeight), `recipes.py` (Recipe, RecipeIngredient), `classifications.py` (Unit, DietLabel, DietLabelException, NameWord, DishWord)
+  - `views/`: `ingredients.py`, `recipes.py`, `suggestions.py` (alternatives and swaps on recipe_detail), `imported.py` (stored API originals), `units.py`, `_helpers.py` (pagination, redirects, shared queries)
 - Views contain several helpers to implement page navigation behaviours (e.g. pagination), data handling logics (e.g. `_copy_initial` for pre-filling forms) and HTTP request guards (e.g. `@Require_POST unit_add` with `is_authenticated` checks)
+- New ingredients get their base ingredients automatically from their name (`Ingredient.set_auto_bases`, run by a `post_save` signal); existing ingredients aren't changed
+  - every existing ingredient whose whole name appears word-for-word becomes a base ("Beef bone" -> Beef, "Coconut milk" -> Coconut, Milk). Plurals and case are ignored; hyphenated words stay whole
+  - words in front of the main ingredient that aren't ingredients yet are added as new ones ("Peanut butter" with Butter known adds Peanut). Words after it ("Chicken **breast**") and preparation/colour/size/origin words (`NameWord` rows of kind "Preparation": ground, red, thai, sugar-free, ...) are never added
+  - variety/breed/style words (`NameWord` rows of kind "Variety": jasmine, kidney, wagyu, cheddar, yukon gold, cherry, ...) are never added either ("Jasmine rice" -> Rice only), but a variety word on its own still names an ingredient ("Wagyu" is lowest-level)
+  - **checking them:** the admin's "New ingredients to review" page lists every ingredient not yet marked `reviewed`, newest first, with its bases, categories and a saved note of what was set automatically (`Ingredient.auto_set`). Correct the name or bases there, then tick Reviewed (or use the "Mark selected ingredients as reviewed" action)
+  - the starting words are in `foods/data/name_words.csv` (`word,kind`, kind is `prep` or `variety`). `import_name_words` (`foods/word_lists.py`) runs after every `python manage.py migrate` and adds the words the database doesn't have yet
+  - words can also be added or changed in the admin ("Name words"). The import never overwrites those changes, but a word deleted there comes back on the next `migrate` unless it's removed from the CSV too. Words added in the admin aren't written to the CSV
+  - an ingredient that is its own base (Beef -> Beef) is a lowest-level ingredient (`Ingredient.is_lowest_level`); single-word ingredients and the ones added above start out this way
+- `DishWord` rows say which ingredient words make a dish ("pie" -> pie, pastry, crust). On recipe pages, a flagged ingredient that makes the dish in the title ("Pie dough" in "Apple Pie") gets same-type recipes instead of swaps. The starting pairs are in `foods/data/dish_words.csv` (`dish,word`), loaded on `migrate` and editable in the admin the same way as the name words
 - Models implement inner classes for classification/labels (e.g. `class MealType` in `Recipe`) and defined lists (e.g. `CLASSIFICATIONS` in `Recipe`)
-- API components and methods are separated through a subfolder `recipe_apis`. API related models and views are then placed here.
-- File-handing and JSON data processing related functions are placed inside `special_utils` subfolder
-- `utils.py` still contains the functions to parse API/JSON data to our local forms. It also contains parsing helpers for special characters such as fractions.
+- `utils.py` contains the functions to parse API/JSON data to our local forms, parsing helpers for special characters such as fractions, and the recipe JSON export (`recipes_to_json`, `recipe_export`).
+
+`api/`
+- Separate app for external recipe API components (moved out of `foods/recipe_apis`)
+- `models.py` holds `RecipeImported`, the local store of original API recipes (`Recipe.original` points here)
+- `local_api.py` checks the local store first, then falls back to the remote API; `recipe_api.py` is the recipeapi.io client and `views.py` holds its views
+- Its URL (`recipes/import/`) is still routed in `foods/urls.py`, so the `foods:recipe_import` name is unchanged
 
 `templates/`, `static/css`, `static/js`
 - Each Django app gets its own template subfolder (`templates/accounts`, `templates/foods`)
@@ -84,7 +101,9 @@ Fall 2026
 #### Recipe views
 -  `/foods/recipes`: **recipe_list**
     - Filters:
-        - ['Imported from API', 'Customised', 'User Entry']: Recipe Classifications. puts URL query `?hide=<classification>`
+        - ['Imported from API', 'Customised', 'User Entry']: Recipe Classifications, plus a "Show all" chip at the end. puts URL query `?show=<classification>` (repeatable)
+          - "Show all" is on by default (no `?show`) with every chip lit; turning it off turns every chip off (`?show=none`, empty list)
+          - With "Show all" on, clicking a chip shows only that classification; further clicks add/remove classifications, and picking all of them turns "Show all" back on
         - ['Dairy free', 'sugar free', ...]: DietLabel. puts URL query `?label=<diet_label>`
     - Two query boxes: 
         - Left: Search recipes or ingredients
@@ -134,18 +153,26 @@ Fall 2026
     - Lists the `Ingredient` entries from the database
     - User flags (allergy, restriction, dislike) for ingredients are interactable here, through a toggle that sends POST request via JS async handlers
     - For accidental Adds: 
-        - Delete Option at the right side of each entries
-        - Undo Option inline in response notification box
+        - Delete Option at the right side of each entries (disabled with "Used in N recipes" while a recipe uses the ingredient)
+        - Undo Option inline in response notification box. It also removes a base ingredient that was added along with it ("Coconut" for "Coconut milk"), unless something else uses that base by then
+        - Deleting an ingredient also offers Undo, which restores it with its bases, categories, weights and flags (the last delete only)
     - Search box for search ingredients
     - In-line '▼' button that shows a dropdown menu: 
         - "Show Ingredient Categories": directs to `foods/ingredits/categories` -- categories_list view, same user flag features but for categories.
-        - "+ New Ingredient": Pop-up dialog box
+        - "+ New Ingredient": Pop-up dialog box. Category (dropdown) and base ingredients (type and pick from suggestions, several allowed; names that aren't ingredients yet are added as new ones) are optional; without a base it's set automatically from the name, as described under `foods/`
 
 #### Accounts and User views: 
 - `/accounts/login/`, `/accounts/register`, 
 - `/accounts/settings`: User can change first_name, last_name, email, password
 - `/user/<username>`: five stat cards, routes to their corresponding views
   - Recipes Imported, Recipe Customised, Recipes Created, Saved Lists, Tried Recipes
+  - "Manage Food Flags" link under the username, shown only on the user's own profile
+- `/user/<username>/flags`: **user_flags**, Manage Food Flags (owner only, others get 404)
+  - Two tables (Categories, Ingredients) listing only enabled flags; unticked flags are struck through and turned off when "Save" is pressed
+  - Save only turns off flags that were on the page: flags added in another tab since it was opened are kept
+  - After Save the message bar says "Removed N flags." with an **Undo** button (`accounts:user_flags_undo`) that restores exactly what was removed, including category-synced ingredient flags
+  - Saving an unticked category flag also removes the ingredient flags it synced, unless those ingredient boxes were left ticked; synced ingredient flags show "(via \<category\>)"
+  - Hint links to the Ingredients page for adding more flags
 - `/user/<username>/saved`: user's saved_lists "Saved lists by \<username\>"
   - List lines: list name, list's recipe count inside
 - `/dashboard`
@@ -154,7 +181,7 @@ Fall 2026
   - List Explorer: Search list by name, box below shows Newest lists added by default
 
 ## Key Production Desings and Decisions
-- **Special Utils (`foods/special_utils`)** that handles API data, for things such as processing and local portability (`json_views.py`, `recipe_to_json.py`). Used to have an Export JSON function to easily test API import functionality (dropped as it is not a functional requirement for a user-story standpoint), but such function could be utilised for an idea like sharing list/recipes data easily between users
+- **Utils (`foods/utils.py`)** that handles API data, for things such as processing and local portability (`recipes_to_json`, `recipe_export`). Used to have an Export JSON function to easily test API import functionality (dropped as it is not a functional requirement for a user-story standpoint), but such function could be utilised for an idea like sharing list/recipes data easily between users
 - **API Components**: Separated from the `foods/` app as a subfolder with its own and relevant methods, views, and models. The main idea was to separate the whole API feature and allow for flexible implementation such as adding more API sources, ingredient/product databases APIs (this was actually planned with an API key from USDA already, but unimplemented in the current project state)
 - **Templates in the base folder**: initial idea and implementation was base files (`base.html`, static css and js files that are shared across the web app) might be cleaner laid out if they are in the base directory (outside 'apps'), and templates for each features are on their appropriate apps folder (e.g. `recipe_list` itself should be in `foods`, etc). This introduced navigation problems (through the codes and templates) in development. Everything is moved into the base directory's templates folder now, which made it easier to track templates for modifications.
 - **Web interactions**: balances the use of JS (for handling requests while remaining on the page e.g. flag toggles, pop-up boxes), and the use of inner classes and lists in models and views fields (e.g for handling search queries and popup submissions)

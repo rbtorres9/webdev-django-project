@@ -1,7 +1,6 @@
 from django.contrib import admin
 from .models import (Ingredient, Recipe, RecipeIngredient, Unit, IngredientCategory, IngredientWeight,
-                     DietLabel, DietLabelException,)
-from .recipe_apis.api_models import RecipeImported
+                     DietLabel, DietLabelException, NameWord, DishWord, NewIngredient,)
 
 class RecipeIngredientInline(admin.TabularInline):
     model = RecipeIngredient
@@ -14,23 +13,25 @@ class RecipeAdmin(admin.ModelAdmin):
     list_display = ["name", "type", "source", "source_name", "created_by"]
     list_filter = ["type", "source", "created_by"]
 
-@admin.register(RecipeImported)
-class RecipeImportedAdmin(admin.ModelAdmin):
-    list_display = ["name", "source_name", "source_ref", "fetched_at"]
-    list_filter = ["source_name"]
-    search_fields = ["name", "source_ref"]
-    readonly_fields = ["source_name", "source_ref", "data", "fetched_at"]
-
 @admin.register(Ingredient)
 class IngredientAdmin(admin.ModelAdmin):
     search_fields = ["name"]
     # show and edit grams_per_cup in the list
     list_display = ["name", "category_list", "weight_list", "base_list"]
-    list_filter = ["categories"]
+    list_filter = ["reviewed", "categories"]
     filter_horizontal = ["base"]
+    readonly_fields = ["auto_set", "created_at"]
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("categories", "base", "weights__unit")
+
+    # the admin form saves "base" after the ingredient, which would clear the bases the
+    # new-ingredient signal just set; keep them when the form's base box was left empty
+    def save_related(self, request, form, formsets, change):
+        auto_bases = [] if change else list(form.instance.base.all())
+        super().save_related(request, form, formsets, change)
+        if not form.cleaned_data.get("base"):
+            form.instance.base.add(*auto_bases)
     
     @admin.display(description="Categories")
     def category_list(self, obj):
@@ -45,6 +46,32 @@ class IngredientAdmin(admin.ModelAdmin):
     @admin.display(description="Base")
     def base_list(self, obj):
         return ", ".join(b.name for b in obj.base.all()) or "-"
+
+# ingredients nobody has checked yet, newest first, with what was set automatically
+@admin.register(NewIngredient)
+class NewIngredientAdmin(IngredientAdmin):
+    list_display = ["name", "base_list", "auto_set", "category_list", "created_at"]
+    list_filter = ["created_at"]
+    ordering = ["-created_at", "-pk"]
+    fields = ["name", "base", "auto_set", "category_list", "created_at", "reviewed"]
+    readonly_fields = ["auto_set", "category_list", "created_at"]
+    actions = ["mark_reviewed"]
+
+    # new ones come from the site or the Ingredients page
+    def has_add_permission(self, request):
+        return False
+
+    # only the list hides reviewed ones, so "Save and continue editing" still works after ticking Reviewed
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        if request.resolver_match.url_name == "foods_newingredient_changelist":
+            queryset = queryset.filter(reviewed=False)
+        return queryset
+
+    @admin.action(description="Mark selected ingredients as reviewed", permissions=["change"])
+    def mark_reviewed(self, request, queryset):
+        count = queryset.update(reviewed=True)
+        self.message_user(request, f"Marked {count} ingredient{'s' if count != 1 else ''} as reviewed.")
 
 @admin.register(IngredientCategory)
 class IngredientCategoryAdmin(admin.ModelAdmin):
@@ -96,3 +123,20 @@ class DietLabelAdmin(admin.ModelAdmin):
     @admin.display(description="Exceptions")
     def exception_list(self, obj):
         return ", ".join(e.word for e in obj.exceptions.all()) or "-"
+
+
+# words never added as base ingredients when a new ingredient is created
+@admin.register(NameWord)
+class NameWordAdmin(admin.ModelAdmin):
+    list_display = ["word", "kind"]
+    list_editable = ["kind"]
+    list_filter = ["kind"]
+    search_fields = ["word"]
+
+
+# ingredient words that define a dish, so they get no swap suggestions
+@admin.register(DishWord)
+class DishWordAdmin(admin.ModelAdmin):
+    list_display = ["dish", "word"]
+    list_filter = ["dish"]
+    search_fields = ["dish", "word"]

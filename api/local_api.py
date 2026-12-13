@@ -1,12 +1,12 @@
 from django.utils import timezone
 from django.db import transaction
 
-from .api_models import RecipeImported
-from .recipeapi_io import recipe_api as remote
-from .recipeapi_io.recipe_api import RecipeAPIError, SOURCE_NAME, to_form_initial, source_info
+from .models import RecipeImported
+from . import recipe_api as remote
+from .recipe_api import RecipeAPIError, SOURCE_NAME, to_form_initial, source_info
 
-from ..forms import build_snapshot
-from ..models import Recipe, Ingredient, RecipeIngredient, Unit, IngredientCategory
+from foods.forms import build_snapshot
+from foods.models import Recipe, Ingredient, RecipeIngredient, Unit, IngredientCategory
 
 
 def _ref(api_id):

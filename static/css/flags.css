@@ -61,3 +61,6 @@
   padding: 0.5rem 1rem;
   margin-bottom: 1rem;
 }
+
+/* Manage Food Flags: an unticked flag (removed on Save) is struck through */
+.manage-flags .flag-toggle-label:has(> input[type="checkbox"]:not(:checked)) { text-decoration: line-through; color: #888; }

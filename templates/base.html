@@ -30,6 +30,21 @@
                   <button type="submit" class="link-btn">Undo</button>
                 </form>
               {% endif %}
+              <!-- Undo for a deleted ingredient -->
+              {% if 'undo-delete' in message.extra_tags and request.session.undo_delete %}
+                <form method="post" class="notice-undo" action="{% url 'foods:ingredient_delete_undo' %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit" class="link-btn">Undo</button>
+                </form>
+              {% endif %}
+              <!-- Undo for flags removed on Manage Food Flags -->
+              {% if 'undo-flags' in message.extra_tags and request.session.undo_flags %}
+                <form method="post" class="notice-undo" action="{% url 'accounts:user_flags_undo' %}">
+                  {% csrf_token %}
+                  <button type="submit" class="link-btn">Undo</button>
+                </form>
+              {% endif %}
             </li>
             {% endfor %}
         </ul>

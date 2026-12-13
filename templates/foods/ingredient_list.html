@@ -5,6 +5,7 @@
   {% if user.is_authenticated %}
     <script src="{% static 'js/ingredient_flag.js' %}"></script>
     <script src="{% static 'js/list_create.js' %}" defer></script>
+    <script src="{% static 'js/ingredient_add.js' %}" defer></script>
   {% endif %}
 {% endblock %}
 {% block content %}
@@ -32,13 +33,35 @@
   </div>
 
   {% if user.is_authenticated %}
-    <!-- New ingredient popup; posts to this same page like the old inline form -->
-    <dialog class="save-dialog" id="create-dialog" aria-labelledby="create-title">
+    <!-- New ingredient popup; posts to this same page like the old inline form.
+         category and base can be skipped -->
+    <dialog class="save-dialog" id="create-dialog" aria-labelledby="create-title"{% if form.errors %} data-reopen{% endif %}>
       <form method="post" class="save-dialog-body">
         {% csrf_token %}
         <h2 id="create-title">New ingredient</h2>
         <input type="text" name="name" class="dialog-input" maxlength="100" required
+               value="{{ form.name.value|default_if_none:'' }}"
                placeholder="Ingredient name" aria-label="Ingredient name">
+
+        <label class="dialog-label" for="id_category">Category, if you know it</label>
+        {{ form.category }}
+
+        <label class="dialog-label" for="base-input">Base ingredient, if you know it</label>
+        <div id="base-chips">
+          {% for name in form.typed_bases %}
+            <span class="base-chip">{{ name }}<input type="hidden" name="bases" value="{{ name }}"><button type="button" aria-label="Remove {{ name }}">×</button></span>
+          {% endfor %}
+        </div>
+        <input type="text" id="base-input" name="bases" class="dialog-input" list="base-names" autocomplete="off" maxlength="100"
+               placeholder="Type to search, e.g. Beef" aria-describedby="base-hint">
+        <datalist id="base-names">
+          {% for name in all_ingredients %}<option value="{{ name }}"></option>{% endfor %}
+        </datalist>
+        <p class="dialog-hint" id="base-hint">What it's made from. Press Enter to add each one; names that aren't in the list yet are added as new ingredients. Skip it to set it from the name.</p>
+
+        {% for errors in form.errors.values %}{% for error in errors %}
+          <p class="save-error" role="alert">{{ error }}</p>
+        {% endfor %}{% endfor %}
         <div class="save-dialog-actions">
           <button type="button" data-create="cancel">Cancel</button>
           <button type="submit">Add</button>
@@ -82,7 +105,11 @@
 
         <td>
           <!-- Auth required component -->
-          {% if user.is_authenticated %}
+          {% if user.is_authenticated and ingredient.recipe_count %}
+          <!-- in use: ingredient_delete would refuse it -->
+          <button type="button" disabled>Delete</button>
+          <span class="hint">Used in {{ ingredient.recipe_count }} recipe{{ ingredient.recipe_count|pluralize }}</span>
+          {% elif user.is_authenticated %}
           <form method="post"
                 action="{% url 'foods:ingredient_delete' ingredient.pk %}"
                 onsubmit="return confirm('Delete {{ ingredient.name|escapejs }}?');">

@@ -2,8 +2,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
-from ...models import Recipe, Unit
-from ..local_api import search_recipes, get_recipe
+from foods.models import Recipe, Unit
+from .local_api import search_recipes, get_recipe
 from .recipe_api import RecipeAPIError, to_form_initial, SOURCE_NAME
 
 

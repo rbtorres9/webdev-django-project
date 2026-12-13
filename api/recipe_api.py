@@ -9,9 +9,9 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils.text import slugify
 
-from ...utils import format_instruction_list
+from foods.utils import format_instruction_list
 
-from ...models import Recipe, Unit
+from foods.models import Recipe, Unit
 
 BASE_URL = "https://recipeapi.io/api/v1"
 TIMEOUT = 10  # seconds
